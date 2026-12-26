@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ashes of Verdant — Kül ve Yeşillik (3D RPG)</title>
+<style>
+  :root {
+    --bg-glass: rgba(12, 18, 22, 0.72);
+    --border-gold: rgba(218, 178, 108, 0.48);
+    --accent: #52e5d4;
+    --gold: #e6b96c;
+    --hp: #e05656;
+    --stam: #6bcf7f;
+    --res: #4fd6e8;
+    --text: #f3efe6;
+    --muted: #b8c2c7;
+  }
+  * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a1014; color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  #game-canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #world-labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+  .w-label {
+    position: absolute; transform: translate(-50%, -100%);
+    font-size: 12px; font-weight: 600; letter-spacing: .3px;
+    padding: 2px 7px; border-radius: 99px;
+    background: rgba(10,16,20,0.68); border: 1px solid rgba(255,255,255,0.18);
+    color: #f4eee1; white-space: nowrap; text-shadow: 0 1px 2px #000;
+  }
+  .w-label.npc { border-color: rgba(230,185,108,0.6); color: #ffd992; }
+  .w-label.spire { border-color: rgba(79,214,232,0.65); color: #94f7ff; }
+  .w-hp-wrap {
+    position: absolute; transform: translate(-50%, -100%);
+    width: 58px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .w-hp-name { font-size: 10px; font-weight: 600; color: #ffe1d6; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  .w-hp-bar { width: 100%; height: 5px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; overflow: hidden; }
+  .w-hp-fill { height: 100%; background: linear-gradient(90deg, #c93b3b, #ff7056); transition: width 0.1s; }
+  .dmg-num {
+    position: absolute; transform: translate(-50%, -50%);
+    font-weight: 800; font-size: 16px; text-shadow: 0 2px 4px rgba(0,0,0,0.85);
+    pointer-events: none; transition: opacity 0.2s;
+  }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  .panel-glass {
+    background: var(--bg-glass); backdrop-filter: blur(8px);
+    border: 1px solid var(--border-gold); border-radius: 10px;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.45);
+  }
+  /* Compass */
+  #compass-wrap {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    width: min(440px, 68vw); padding: 6px 10px 8px;
+  }
+  #compass-strip {
+    position: relative; height: 22px; overflow: hidden;
+    border-bottom: 1px solid rgba(230,185,108,0.28);
+  }
+  .cmp-mark {
+    position: absolute; top: 0; transform: translateX(-50%);
+    font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap;
+  }
+  .cmp-mark.cardinal { color: var(--gold); font-size: 12px; }
+  .cmp-mark.quest { color: #ffda6b; font-size: 13px; text-shadow: 0 0 8px rgba(255,218,107,0.8); }
+  .cmp-mark.spire { color: #52e5d4; font-size: 12px; }
+  .cmp-mark.spire.lit { color: #9effa9; }
+  #compass-biome { text-align: center; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text); margin-top: 4px; opacity: 0.9; }
+
+  /* Top Right: Quest + Clock + Controls */
+  #top-right {
+    position: absolute; top: 14px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    max-width: 280px; pointer-events: auto;
+  }
+  #quest-box { padding: 9px 13px; text-align: right; }
+  #clock-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 12px; color: var(--gold); margin-bottom: 4px; }
+  #quest-act { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--accent); }
+  #quest-text { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 2px; line-height: 1.3; }
+  #quest-spires { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .mini-btns { display: flex; gap: 6px; }
+  .icon-btn {
+    pointer-events: auto; cursor: pointer;
+    background: var(--bg-glass); color: var(--text);
+    border: 1px solid var(--border-gold); border-radius: 7px;
+    padding: 5px 9px; font-size: 11px; font-weight: 600;
+    transition: background .15s, border-color .15s;
+  }
+  .icon-btn:hover { background: rgba(45,62,68,0.85); border-color: var(--accent); }
+
+  /* Bottom Left: Bars */
+  #bars-box { position: absolute; bottom: 16px; left: 16px; padding: 11px 14px; width: 252px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-lbl { width: 22px; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .bar-track { flex: 1; height: 10px; background: rgba(0,0,0,0.55); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 0.08s linear; }
+  .bar-val { width: 42px; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; color: #ece6d9; }
+  #quick-row { display: flex; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); align-items: center; font-size: 11px; color: var(--muted); }
+  .slot-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 6px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #fff; font-weight: 600;
+  }
+
+  /* Bottom Right: Controls hint */
+  #ctrl-hint {
+    position: absolute; bottom: 16px; right: 16px;
+    padding: 8px 11px; font-size: 11px; color: var(--muted); line-height: 1.5;
+    text-align: right;
+  }
+  #ctrl-hint b { color: var(--gold); }
+
+  /* Bottom Center: Prompt & Toast */
+  #prompt-box {
+    position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
+    padding: 8px 18px; font-size: 14px; font-weight: 600;
+    color: #fff3d2; display: none; letter-spacing: 0.3px;
+    border-color: rgba(82,229,212,0.7);
+  }
+  #toast {
+    position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
+    padding: 8px 18px; font-size: 13px; font-weight: 600;
+    color: #dffef9; background: rgba(12,24,28,0.88);
+    border: 1px solid var(--accent); border-radius: 99px;
+    opacity: 0; transition: opacity 0.25s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Overlays */
+  .overlay-modal {
+    position: fixed; inset: 0; z-index: 30;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(6, 10, 14, 0.62); backdrop-filter: blur(5px);
+  }
+  .overlay-modal.open { display: flex; }
+
+  /* Title Screen */
+  #title-screen {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, rgba(16,24,30,0.38), rgba(6,10,14,0.84));
+    text-align: center; padding: 24px;
+  }
+  #title-screen h1 {
+    font-size: clamp(34px, 6vw, 64px); letter-spacing: 5px; font-weight: 800;
+    background: linear-gradient(180deg, #fff6df, #d7a85d); -webkit-background-clip: text; color: transparent;
+    text-shadow: 0 6px 32px rgba(0,0,0,0.65); margin-bottom: 8px;
+  }
+  #title-sub { font-size: 16px; color: #c7d9d8; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 18px; }
+  #title-desc { max-width: 560px; font-size: 14px; line-height: 1.65; color: #dce3e0; margin-bottom: 26px; }
+  .btn-primary {
+    cursor: pointer; padding: 13px 34px; font-size: 15px; font-weight: 700; letter-spacing: 1.6px;
+    border: 1px solid #ffd588; border-radius: 99px;
+    background: linear-gradient(135deg, #c98d3c, #8c5a22); color: #fffaf0;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.5), 0 0 18px rgba(230,185,108,0.28);
+    transition: transform .15s, filter .15s;
+  }
+  .btn-primary:hover { transform: translateY(-2px); filter: brightness(1.12); }
+  .lang-switch { margin-top: 16px; display: flex; gap: 8px; }
+  .lang-btn {
+    cursor: pointer; padding: 6px 14px; border-radius: 99px;
+    background: rgba(15,24,28,0.75); border: 1px solid rgba(255,255,255,0.25); color: #d6dede;
+    font-size: 12px; font-weight: 700;
+  }
+  .lang-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(24,52,58,0.85); }
+
+  /* Dialogue Box */
+  #dialogue-modal { align-items: flex-end; padding-bottom: 34px; background: rgba(6,10,14,0.22); backdrop-filter: none; }
+  #dialogue-card { width: min(740px, 94vw); padding: 18px 22px; display: flex; gap: 18px; align-items: flex-start; pointer-events: auto; }
+  #dlg-portrait {
+    width: 82px; height: 82px; flex-shrink: 0; border-radius: 12px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border-gold);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  #dlg-content { flex: 1; }
+  #dlg-name { font-size: 16px; font-weight: 800; color: var(--gold); }
+  #dlg-role { font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  #dlg-text { font-size: 14.5px; line-height: 1.55; color: #f5f1e8; min-height: 46px; }
+  #dlg-choices { margin-top: 12px; display: flex; flex-direction: column; gap: 7px; }
+  .dlg-choice {
+    cursor: pointer; text-align: left; padding: 9px 14px; border-radius: 8px;
+    background: rgba(34, 48, 54, 0.85); border: 1px solid rgba(218,178,108,0.35);
+    color: #fff6e5; font-size: 13px; font-weight: 600; transition: background .15s, border-color .15s;
+  }
+  .dlg-choice:hover { background: rgba(56, 86, 92, 0.95); border-color: var(--accent); }
+
+  /* Inventory / Crafting */
+  #inv-card { width: min(700px, 92vw); max-height: 84vh; overflow-y: auto; padding: 22px; pointer-events: auto; }
+  .modal-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+  .modal-hdr h2 { font-size: 18px; color: var(--gold); letter-spacing: 1px; }
+  .inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .inv-sec h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); margin-bottom: 9px; }
+  .inv-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; background: rgba(255,255,255,0.05); border-radius: 7px; margin-bottom: 6px; font-size: 13px; }
+  .craft-btn {
+    cursor: pointer; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    background: rgba(82,229,212,0.18); border: 1px solid var(--accent); color: #d8fffa;
+  }
+  .craft-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .log-entry { padding: 10px 12px; background: rgba(230,185,108,0.08); border-left: 3px solid var(--gold); border-radius: 5px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.5; }
+  .log-entry strong { color: var(--gold); display: block; margin-bottom: 3px; }
+
+  /* World Map */
+  #map-card { width: min(600px, 92vw); padding: 18px; pointer-events: auto; text-align: center; }
+  #map-canvas { width: 100%; max-width: 520px; height: auto; aspect-ratio: 1 / 1; border-radius: 10px; border: 1px solid var(--border-gold); background: #0c1f29; }
+  #map-legend { margin-top: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; font-size: 12px; color: var(--muted); }
+
+  /* Ending & Death Modal */
+  #end-card { width: min(560px, 92vw); padding: 30px; text-align: center; pointer-events: auto; }
+  #end-card h2 { font-size: 28px; color: var(--gold); margin-bottom: 10px; }
+  #end-card p { font-size: 14.5px; line-height: 1.65; color: #e8e4da; margin-bottom: 18px; }
+  #end-stats { font-size: 12.5px; color: var(--accent); background: rgba(255,255,255,0.06); padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; line-height: 1.7; }
+
+  /* CDN Warning */
+  #cdn-error {
+    display: none; position: fixed; inset: 0; z-index: 99;
+    background: #10161a; color: #f6e7cb; padding: 36px; text-align: center;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="world-labels"></div>
+
+<!-- BAŞLIK EKRANI / TITLE SCREEN -->
+<div id="title-screen">
+  <h1 id="t-title">ASHES OF VERDANT</h1>
+  <div id="title-sub">Kül ve Yeşillik — Açık Dünya 3D Aksiyon RPG</div>
+  <p id="title-desc"></p>
+  <button class="btn-primary" id="btn-start"></button>
+  <div class="lang-switch">
+    <button class="lang-btn active" data-lang="tr">TÜRKÇE (TR)</button>
+    <button class="lang-btn" data-lang="en">ENGLISH (EN)</button>
+  </div>
+</div>
+
+<!-- OYUN İÇİ HUD -->
+<div id="hud">
+  <div id="compass-wrap" class="panel-glass">
+    <div id="compass-strip"></div>
+    <div id="compass-biome"></div>
+  </div>
+
+  <div id="top-right">
+    <div id="quest-box" class="panel-glass">
+      <div id="clock-row"><span id="weather-icon"></span><span id="clock-text">08:00</span></div>
+      <div id="quest-act"></div>
+      <div id="quest-text"></div>
+      <div id="quest-spires"></div>
+    </div>
+    <div class="mini-btns">
+      <button class="icon-btn" id="btn-lang-hud">TR / EN</button>
+      <button class="icon-btn" id="btn-map"></button>
+      <button class="icon-btn" id="btn-inv"></button>
+      <button class="icon-btn" id="btn-mute">🔊</button>
+    </div>
+  </div>
+
+  <div id="bars-box" class="panel-glass">
+    <div class="bar-row">
+      <span class="bar-lbl" id="lbl-hp">CAN</span>
+      <div class="bar-track"><div class="bar-fill" id="bar-hp" style="width:100%; background:linear-gradient(90deg,#c53d3d,#f26e6e);"></div></div>
+      <span class="bar-val" id="val-hp">100/100</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-lbl" id="lbl-st">GÜÇ</span>
+      <div class="bar-track"><div class="bar-fill" id="bar-st" style="width:100%; background:linear-gradient(90deg,#3da85b,#77e08d);"></div></div>
+      <span class="bar-val" id="val-st">100/100</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-lbl" id="lbl-re">REZ</span>
+      <div class="bar-track"><div class="bar-fill" id="bar-re" style="width:100%; background:linear-gradient(90deg,#2ca4c2,#60f0ff);"></div></div>
+      <span class="bar-val" id="val-re">100/100</span>
+    </div>
+    <div id="quick-row">
+      <span class="slot-pill">[1] 🧪 <span id="val-pot">2</span></span>
+      <span class="slot-pill">⚔️ Lv.<span id="val-bld">1</span></span>
+      <span class="slot-pill">💎 <span id="val-shr">0</span></span>
+    </div>
+  </div>
+
+  <div id="ctrl-hint" class="panel-glass"></div>
+  <div id="prompt-box" class="panel-glass"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- DİYALOG -->
+<div id="dialogue-modal" class="overlay-modal">
+  <div id="dialogue-card" class="panel-glass">
+    <div id="dlg-portrait"></div>
+    <div id="dlg-content">
+      <div id="dlg-name"></div>
+      <div id="dlg-role"></div>
+      <div id="dlg-text"></div>
+      <div id="dlg-choices"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ENVANTER / ÜRETİM -->
+<div id="inv-modal" class="overlay-modal">
+  <div id="inv-card" class="panel-glass">
+    <div class="modal-hdr">
+      <h2 id="inv-title"></h2>
+      <button class="icon-btn" id="btn-close-inv">✕ [ESC]</button>
+    </div>
+    <div class="inv-grid">
+      <div class="inv-sec">
+        <h3 id="inv-sec-res"></h3>
+        <div id="inv-items"></div>
+      </div>
+      <div class="inv-sec">
+        <h3 id="inv-sec-craft"></h3>
+        <div id="inv-craft"></div>
+      </div>
+    </div>
+    <div class="inv-sec" style="margin-top:16px;">
+      <h3 id="inv-sec-logs"></h3>
+      <div id="inv-logs"></div>
+    </div>
+  </div>
+</div>
+
+<!-- DÜNYA HARİTASI -->
+<div id="map-modal" class="overlay-modal">
+  <div id="map-card" class="panel-glass">
+    <div class="modal-hdr">
+      <h2 id="map-title"></h2>
+      <button class="icon-btn" id="btn-close-map">✕ [M]</button>
+    </div>
+    <canvas id="map-canvas" width="440" height="440"></canvas>
+    <div id="map-legend"></div>
+  </div>
+</div>
+
+<!-- BİTİŞ / ÖLÜM -->
+<div id="end-modal" class="overlay-modal">
+  <div id="end-card" class="panel-glass">
+    <h2 id="end-title"></h2>
+    <p id="end-text"></p>
+    <div id="end-stats"></div>
+    <button class="btn-primary" id="btn-restart"></button>
+  </div>
+</div>
+
+<!-- CDN UYARISI -->
+<div id="cdn-error">
+  <h2>Three.js Yüklenemedi / Failed to load Three.js</h2>
+  <p>Bu 3D oyunu çalıştırmak için internet bağlantısı gerekir (cdnjs üzerinden Three.js r128 yüklenir).<br/>
+  İnternetsiz oynamak isterseniz <b>three.min.js</b> dosyasını aynı klasöre indirip script etiketini güncelleyebilirsiniz.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function() {
+'use strict';
+
+if (typeof THREE === 'undefined') {
+  document.getElementById('cdn-error').style.display = 'flex';
+  return;
+}
+
+/* =====================================================================
+   1. OYUN AYARLARI (CONFIG) — Buradaki sayıları değiştirip deneyebilirsin!
+   ===================================================================== */
+const CONFIG = {
+  DEFAULT_LANG: 'tr',       // 'tr' veya 'en'
+  PLAYER_SPEED: 10.5,       // Yürüme hızı
+  SPRINT_MULTIPLIER: 1.58,  // Shift koşu çarpanı
+  ROLL_SPEED: 20.0,         // Boşluk (Space) yuvarlanma hızı
+  DAY_CYCLE_SECONDS: 240,   // Tam bir gün-gece döngüsü (saniye)
+  BASE_DAMAGE: 24,          // Başlangıç kılıç hasarı
+  PULSE_COST: 35,           // Rezonans Dalgası maliyeti
+  ENABLE_SHADOWS: true,     // Performans düşükse false yapabilirsin
+  WORLD_SIZE: 300,
+  WORLD_BOUND: 116
+};
+
+/* =====================================================================
+   2. ÇİFT DİL SÖZLÜĞÜ (TÜRKÇE & İNGİLİZCE)
+   ===================================================================== */
+const LANG = {
+  tr: {
+    subtitle: 'Kül ve Yeşillik — Açık Dünya 3D Aksiyon RPG',
+    intro: 'Kadim Rezonans Dikilitaşları sustuğundan beri Yeşillik Vadisi kül sisinin altında. Haritacı Kael olarak kıyıya vurdun; kırık pusulan hâlâ titriyor. Üç Dikilitaş\'ı uyandır, Büyük Sessizlik\'in ardındaki gerçeği ortaya çıkar ve Muhafız Vance\'le yüzleş.',
+    startBtn: 'MACERAYA BAŞLA',
+    mapBtn: 'HARİTA [M]',
+    invBtn: 'ÇANTA [TAB]',
+    hp: 'CAN', st: 'GÜÇ', re: 'REZ',
+    cardinals: ['K', 'D', 'G', 'B'],
+    controls: '<b>WASD/Ok</b> Hareket · <b>Shift</b> Koş · <b>Space</b> Takla<br><b>Sol Tık/J</b> Saldır · <b>Sağ Tık/R</b> Rezonans · <b>E/F</b> Etkileşim<br><b>Sağ Sürükle / Q-C</b> Kamera · <b>1</b> İksir · <b>M</b> Harita · <b>Tab</b> Çanta',
+    biomes: { coast: 'Kül Sahili', village: 'Meşeliman Köyü', woods: 'Fısıldayan Orman', quarry: 'Batık Taş Ocağı', ridge: 'Yüksek Sırt', citadel: 'Merkez Kale' },
+    weather: { clear: 'Açık Gökyüzü', mist: 'Sisli', ash: 'Kül Yağmuru' },
+    act1: 'BÖLÜM I — KÜL SAHİLİ',
+    act2: 'BÖLÜM II — ÜÇ DİKİLİTAŞ',
+    act3: 'BÖLÜM III — HESAPLAŞMA',
+    q_rescue: 'Mira\'yı kurtar (önündeki Husk devriyesini yen)',
+    q_talk_mira: 'Mira ile konuş [E]',
+    q_village: 'Kuzeye ilerle ve Meşeliman Köyü\'nde Vance ile konuş',
+    q_spires: '3 Dikilitaş\'ı uyandır ({0}/3) — Pilonları çalıştır',
+    q_citadel: 'Kuzeydeki Merkez Kale\'de Muhafız Vance ile yüzleş',
+    q_defeat_vance: 'Muhafız Vance\'i yen ve çekirdeğin kaderini seç!',
+    spiresLabel: 'Dikilitaş: {0}/3 · Kayıt: {1}/3',
+    spires: { forest: 'Orman Dikilitaşı', quarry: 'Taş Ocağı Dikilitaşı', wind: 'Rüzgar Dikilitaşı' },
+    npcs: {
+      mira: { name: 'Mira', role: 'Şifacı ve Aktar' },
+      bram: { name: 'Bram', role: 'Demirci' },
+      vance: { name: 'Muhafız Vance', role: 'Meşeliman Lideri' }
+    },
+    enemies: { scout: 'Husk İzci', heavy: 'Taş Muhafız', ridge: 'Kül Nöbetçisi', vance: 'Muhafız Vance' },
+    prompts: {
+      talk: '[E] {0} ile konuş',
+      pylon: '[E] Rün Pilonunu uyandır ({0}/{1})',
+      log: '[E] Bilgi Taşını oku',
+      loot_herb: '[E] Güneşyaprağı topla',
+      loot_iron: '[E] Demir cevheri al',
+      loot_relic: '[E] Kalıntı parçası al',
+      chest: '[E] Hazine sandığını aç',
+      forge: '[E] Kamp Ateşi / Üretim'
+    },
+    invTitle: 'Çanta ve Üretim',
+    invRes: 'Malzemeler',
+    invCraft: 'Üretim ve Geliştirme',
+    invLogs: 'Hafıza Kayıtları (Hikaye)',
+    noLogs: 'Henüz Hafıza Kaydı bulunmadı. Dikilitaş çevresindeki parlayan Bilgi Taşlarını ara [R ile parlat].',
+    items: {
+      herb: 'Güneşyaprağı', iron: 'Demir Cevheri', relic: 'Kalıntı Parçası', tonic: 'Şifa İksiri',
+      craftTonic: 'İksir Yap (2 Güneşyaprağı)',
+      upgBlade: 'Kılıcı Güçlendir (Lv.{0}→{1})',
+      upgVital: 'Can & Güç Artır (+15)',
+      maxed: 'MAKSİMUM',
+      makeBtn: 'ÜRET'
+    },
+    mapTitle: 'Yeşillik Vadisi Haritası',
+    mapLegend: ['🟡 Sen', '🔷 Aktif Dikilitaş', '🔴 Sönmüş Dikilitaş', '⭐ Görev', '📜 Kayıt'],
+    toasts: {
+      picked: '+{0} {1}',
+      tonic: 'Şifa İksiri içildi (+45 Can)',
+      noTonic: 'Şifa İksiri kalmadı! Çantadan üret [Tab]',
+      noRes: 'Yeterli Rezonans yok',
+      pylonOn: 'Pilon uyandırıldı! ({0}/3)',
+      spireOn: '{0} UYANDIRILDI! Gökyüzüne ışık yükseldi!',
+      logFound: 'Yeni Hafıza Kaydı açıldı! [Tab]',
+      chestOpen: 'Sandık açıldı! +2 Kalıntı, +2 Demir, +1 İksir',
+      upgraded: 'Kılıç güçlendirildi! (Lv.{0})',
+      vitalUp: 'Maksimum Can ve Güç +15 arttı!',
+      crafted: '+1 Şifa İksiri üretildi!',
+      pulseScan: 'Rezonans Dalgası: yakındaki gizli nesneler parlıyor'
+    },
+    logs: [
+      { id: 0, title: 'Kayıt #1 — Kesilmiş Kökler', text: 'Orman Dikilitaşı kendi kendine sönmedi. Rün kanallarındaki kesik izleri düz, taze ve bir demir keskiye ait. Biri bunu Meşeliman içinden sabote etti.' },
+      { id: 1, title: 'Kayıt #2 — Su Mührü Emri', text: '"Dışarıdan gelenler temiz suyumuzu tüketecek. Taş Ocağı akımını kesin, vadinin anahtarı bizde kalsın." — Mühürlü emir: Muhafız Vance.' },
+      { id: 2, title: 'Kayıt #3 — Büyük Sessizlik', text: 'On yıl önceki gece Vance üçüncü rün çekirdeğini söktü ve kül sisini vadiye saldı. Kurtarıcı değil; bizi içeri hapseden gardiyandı.' }
+    ],
+    dlg: {
+      mira_1: {
+        text: 'Tanrılara şükür yetiştin! Fırtına seni fenerin altına attı sanıyordum... Kırık bir pusula mı taşıyorsun? O şey yalnızca Dikilitaşlara yaklaşırken titrer.',
+        choices: [
+          { label: 'Ben Kael. Burada neler oluyor?', next: 'mira_2' },
+          { label: 'Dikilitaşları onarabilirim.', next: 'mira_2' }
+        ]
+      },
+      mira_2: {
+        text: 'Meşeliman Köyü kuzeyde, düz yolun sonunda. Demirci Bram kılıcını güçlendirebilir. Muhafız Vance ise Dikilitaşların kazayla yıkıldığını söyler... ama ben pek emin değilim. Dikkatli ol.',
+        choices: [{ label: 'Köye doğru yola çıkıyorum.', action: 'finish_mira' }]
+      },
+      mira_idle: {
+        text: 'Yaranı sarayım mı Kael? Unutma, topladığın Güneşyapraklarını [Tab] menüsünden şifa iksirine çevirebilirsin.',
+        choices: [
+          { label: 'Beni iyileştir (Tam Can)', action: 'heal' },
+          { label: 'Teşekkürler Mira.', action: 'close' }
+        ]
+      },
+      bram_talk: {
+        text: 'Haritacı, hoş geldin! O kırık pusulaya bakılırsa zorlu yollara çıkacaksın. Demir Cevheri ve Kalıntı Parçası getirirsen o kılıcı efsanevi bir silaha çeviririm.',
+        choices: [
+          { label: 'Üretim & Geliştirme tezgahını aç', action: 'open_inv' },
+          { label: 'Görüşürüz Bram.', action: 'close' }
+        ]
+      },
+      vance_intro: {
+        text: 'Kül Sahili\'nden sağ çıkan bir yabancı ha... Burası Meşeliman, vadinin son sığınağı. Dikilitaşlar on yıl önce çöktü. Eğer hâlâ o pusulayla oynamak istiyorsan buyur: Batı Orman, Doğu Taş Ocağı ve Kuzey Sırt. Ama gerçeğe hazır mısın, bilemem.',
+        choices: [{ label: 'Üç Dikilitaş\'ı da uyandıracağım.', action: 'start_act2' }]
+      },
+      vance_wait: {
+        text: 'Hâlâ sönük kuleler var ({0}/3). Vadiyi sis sararken boş durma yabancı.',
+        choices: [{ label: 'Gidiyorum.', action: 'close' }]
+      },
+      vance_final: {
+        text: 'Başardın... Üçü de yanıyor. Artık biliyorsun değil mi? Evet, Büyük Sessizlik\'i ben başlattım! Dışarıdaki dünya bu vadiyi sömürecekti. Şimdi çekirdek senin önünde: sis kalksın mı, yoksa gücü sen mi devralacaksın?',
+        choices: [
+          { label: 'Ağı Geri Yükle (Vadiyi dış dünyaya aç — Aydınlık Son)', action: 'ending_restore' },
+          { label: 'Çekirdeği Ele Geçir (Vadiyi mühürle ve yönet — Karanlık Son)', action: 'ending_seize' },
+          { label: 'Sana güvenmiyorum — Önce dövüşeceğiz!', action: 'fight_vance' }
+        ]
+      },
+      vance_after_fight: {
+        text: 'Gücün... gerçekten Dikilitaşlara denkmiş Kael. Çekirdek şimdi senin. Vadinin kaderini seç.',
+        choices: [
+          { label: 'Ağı Geri Yükle (Aydınlık Son)', action: 'ending_restore' },
+          { label: 'Çekirdeği Ele Geçir (Karanlık Son)', action: 'ending_seize' }
+        ]
+      }
+    },
+    endings: {
+      restore: { title: 'AYDINLIK SON: YENİDEN UYANAN VADİ', text: 'Üç Dikilitaş\'ın saf ışığı Merkez Kale\'de birleşti. On yıllık kül sisi dağıldı; güneş ışınları Meşeliman\'ın çatılarına ve yeşeren ormanlara vurdu. Vadi yeniden özgür — ve artık dış dünyayla bağlantılı.' },
+      seize: { title: 'KARANLIK SON: KÜLÜN YENİ MUHAFIZI', text: 'Çekirdeğin kadim enerjisini kendi avucunda mühürledin. Gökler mor bir alacakaranlığa büründü; üç Dikilitaş kızıla çalarak yalnızca senin iradene boyun eğdi. Vadi güvende... ama artık kimseden kaçış yok.' },
+      dead: { title: 'YOLCULUK SONA ERDİ', text: 'Kül sisi seni yuttu. Ama rezonans hâlâ bekliyor — yeniden deneyebilirsin.' },
+      stats: 'Süre: {0} dk {1} sn · Yenilen Husk: {2} · Hafıza Kaydı: {3}/3 · Kılıç Seviyesi: {4}',
+      restart: 'YENİDEN BAŞLA'
+    },
+    legendHtml: '<span>● <b style="color:#ffd84d">Sen</b></span><span>● <b style="color:#4fd6e8">Aktif</b></span><span>● <b style="color:#ff6060">Sönük</b></span><span>● <b style="color:#f4d06f">Kayıt</b></span>'
+  },
+
+  en: {
+    subtitle: 'Open-World 3D Action-Adventure RPG',
+    intro: 'Since the ancient Resonance Spires fell silent, Verdant Reach has drowned in ash-fog. Stranded as cartographer Kael, your fractured compass still hums. Awaken all three Spires, uncover the truth behind the Great Silence, and confront Warden Vance.',
+    startBtn: 'BEGIN JOURNEY',
+    mapBtn: 'MAP [M]',
+    invBtn: 'BAG [TAB]',
+    hp: 'HP', st: 'ST', re: 'RE',
+    cardinals: ['N', 'E', 'S', 'W'],
+    controls: '<b>WASD/Arrows</b> Move · <b>Shift</b> Sprint · <b>Space</b> Roll<br><b>L-Click/J</b> Attack · <b>R-Click/R</b> Pulse · <b>E/F</b> Interact<br><b>R-Drag / Q-C</b> Camera · <b>1</b> Tonic · <b>M</b> Map · <b>Tab</b> Bag',
+    biomes: { coast: 'Ash Coast', village: 'Oakhaven Village', woods: 'Whispering Woods', quarry: 'Sunken Quarry', ridge: 'Highland Ridge', citadel: 'Central Citadel' },
+    weather: { clear: 'Clear Sky', mist: 'Drifting Mist', ash: 'Ash Fall' },
+    act1: 'ACT I — THE ASH COAST',
+    act2: 'ACT II — THE THREE SPIRES',
+    act3: 'ACT III — THE RECKONING',
+    q_rescue: 'Rescue Mira (defeat the Husk patrol ahead)',
+    q_talk_mira: 'Speak with Mira [E]',
+    q_village: 'Head north to Oakhaven Village & speak with Vance',
+    q_spires: 'Restore all 3 Spires ({0}/3) — activate Pylons',
+    q_citadel: 'Confront Warden Vance at the Central Citadel',
+    q_defeat_vance: 'Defeat Warden Vance & decide the valley\'s fate!',
+    spiresLabel: 'Spires: {0}/3 · Logs: {1}/3',
+    spires: { forest: 'Forest Spire', quarry: 'Sunken Quarry Spire', wind: 'Highland Wind Spire' },
+    npcs: {
+      mira: { name: 'Mira', role: 'Herbalist & Healer' },
+      bram: { name: 'Bram', role: 'Blacksmith' },
+      vance: { name: 'Warden Vance', role: 'Oakhaven Leader' }
+    },
+    enemies: { scout: 'Husk Scout', heavy: 'Stone Guardian', ridge: 'Ash Sentinel', vance: 'Warden Vance' },
+    prompts: {
+      talk: '[E] Talk to {0}',
+      pylon: '[E] Activate Rune Pylon ({0}/{1})',
+      log: '[E] Read Lore Stone',
+      loot_herb: '[E] Gather Sunleaf Herb',
+      loot_iron: '[E] Collect Iron Ore',
+      loot_relic: '[E] Pick up Relic Shard',
+      chest: '[E] Open Treasure Chest',
+      forge: '[E] Campfire / Crafting'
+    },
+    invTitle: 'Inventory & Crafting',
+    invRes: 'Materials',
+    invCraft: 'Crafting & Upgrades',
+    invLogs: 'Memory Logs (Lore)',
+    noLogs: 'No Memory Logs discovered yet. Search glowing Lore Stones near each Spire [Press R to reveal].',
+    items: {
+      herb: 'Sunleaf Herb', iron: 'Iron Ore', relic: 'Relic Shard', tonic: 'Health Tonic',
+      craftTonic: 'Craft Tonic (2 Sunleaf)',
+      upgBlade: 'Upgrade Blade (Lv.{0}→{1})',
+      upgVital: 'Boost HP & Stamina (+15)',
+      maxed: 'MAXED',
+      makeBtn: 'CRAFT'
+    },
+    mapTitle: 'Verdant Reach World Map',
+    toasts: {
+      picked: '+{0} {1}',
+      tonic: 'Drank Health Tonic (+45 HP)',
+      noTonic: 'No Tonics left! Craft one in Bag [Tab]',
+      noRes: 'Not enough Resonance Energy',
+      pylonOn: 'Pylon activated! ({0}/3)',
+      spireOn: '{0} RESTORED! Light surges skyward!',
+      logFound: 'New Memory Log unlocked! [Tab]',
+      chestOpen: 'Chest opened! +2 Relic, +2 Iron, +1 Tonic',
+      upgraded: 'Blade upgraded! (Lv.{0})',
+      vitalUp: 'Max HP & Stamina increased by +15!',
+      crafted: 'Crafted +1 Health Tonic!',
+      pulseScan: 'Resonance Pulse: nearby secrets revealed'
+    },
+    logs: [
+      { id: 0, title: 'Log #1 — Severed Roots', text: 'The Forest Spire did not collapse by accident. The rune channels bear clean, deliberate chisel marks cut from inside Oakhaven.' },
+      { id: 1, title: 'Log #2 — Water Seal Order', text: '"Outsiders will bleed our clean springs dry. Sever the Quarry relay; the valley belongs to us." — Sealed decree: Warden Vance.' },
+      { id: 2, title: 'Log #3 — The Great Silence', text: 'Ten years ago tonight, Vance removed the third core and released the ash-fog. He is no savior — he is our jailer.' }
+    ],
+    dlg: {
+      mira_1: {
+        text: 'Thank the stars you arrived! I thought the storm took you... That fractured compass only hums when a lost Spire fragment is near.',
+        choices: [
+          { label: 'I\'m Kael. What happened here?', next: 'mira_2' },
+          { label: 'I can mend the Spires.', next: 'mira_2' }
+        ]
+      },
+      mira_2: {
+        text: 'Oakhaven Village lies north along the main road. Bram the blacksmith can forge upgrades. Warden Vance claims the Spires failed accidentally... yet I doubt him. Stay alert.',
+        choices: [{ label: 'I\'ll head to the village.', action: 'finish_mira' }]
+      },
+      mira_idle: {
+        text: 'Need your wounds mended, Kael? Remember you can brew Sunleaf Herbs into Tonics inside [Tab].',
+        choices: [
+          { label: 'Heal me (Full HP)', action: 'heal' },
+          { label: 'Thanks, Mira.', action: 'close' }
+        ]
+      },
+      bram_talk: {
+        text: 'Welcome, cartographer! Bring me Iron Ore and Relic Shards and I\'ll turn that blade into something worthy of the old Spires.',
+        choices: [
+          { label: 'Open Crafting & Forge', action: 'open_inv' },
+          { label: 'See you later, Bram.', action: 'close' }
+        ]
+      },
+      vance_intro: {
+        text: 'A survivor from the Ash Coast... Welcome to Oakhaven. If you insist on chasing myths, restore the three Spires: West Woods, East Quarry, and North Ridge. Though you may regret what they whisper.',
+        choices: [{ label: 'I will awaken all three Spires.', action: 'start_act2' }]
+      },
+      vance_wait: {
+        text: 'The Spires remain dark ({0}/3). Stop wasting time while the fog creeps closer.',
+        choices: [{ label: 'On my way.', action: 'close' }]
+      },
+      vance_final: {
+        text: 'All three burn bright again... So you know the truth. Yes, I severed them to keep outsiders from claiming our water! Now the Core lies before you: open the valley, or claim it yourself.',
+        choices: [
+          { label: 'Restore the Network (Reconnect the world — Sunlit Ending)', action: 'ending_restore' },
+          { label: 'Seize the Core (Rule sealed behind the fog — Twilight Ending)', action: 'ending_seize' },
+          { label: 'I won\'t trust you — face me first!', action: 'fight_vance' }
+        ]
+      },
+      vance_after_fight: {
+        text: 'Your strength rivals the old builders, Kael. The Core belongs to you now. Make your choice.',
+        choices: [
+          { label: 'Restore the Network (Sunlit Ending)', action: 'ending_restore' },
+          { label: 'Seize the Core (Twilight Ending)', action: 'ending_seize' }
+        ]
+      }
+    },
+    endings: {
+      restore: { title: 'SUNLIT ENDING: NETWORK RESTORED', text: 'Pure light from all three Spires converges upon the Citadel. The ten-year ash-fog shatters as golden sunlight floods Oakhaven and Verdant Reach once more.' },
+      seize: { title: 'TWILIGHT ENDING: THE NEW WARDEN', text: 'You bind the ancient Core within your own grasp. The skies sink into violet twilight as the Spires shift crimson, answering solely to you. The valley survives — sealed forever.' },
+      dead: { title: 'FALLEN IN THE ASH', text: 'The corrupted fog claimed your strength. The compass still hums — rise again.' },
+      stats: 'Time: {0}m {1}s · Husks Defeated: {2} · Logs Found: {3}/3 · Blade Lv.{4}',
+      restart: 'PLAY AGAIN'
+    },
+    legendHtml: '<span>● <b style="color:#ffd84d">You</b></span><span>● <b style="color:#4fd6e8">Lit Spire</b></span><span>● <b style="color:#ff6060">Dormant</b></span><span>● <b style="color:#f4d06f">Lore</b></span>'
+  }
+};
+
+let curLang = CONFIG.DEFAULT_LANG;
+function tr(path, ...args) {
+  let obj = LANG[curLang];
+  for (const p of path.split('.')) obj = obj ? obj[p] : undefined;
+  let str = (typeof obj === 'string') ? obj : path;
+  args.forEach((a, i) => { str = str.replace(`{${i}}`, a); });
+  return str;
+}
+
+/* =====================================================================
+   3. PROSEDÜREL SES MOTORU (WEB AUDIO API)
+   ===================================================================== */
+const Sound = {
+  ctx: null, muted: false, windGain: null, windFilter: null, noiseBuf: null, ready: false,
+  init() {
+    if (this.ready) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noiseBuf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        data[i] = (last + 0.03 * w) / 1.03;
+        last = data[i]; data[i] *= 2.8;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf; src.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 340; this.windFilter.Q.value = 0.7;
+      this.windGain = this.ctx.createGain(); this.windGain.gain.value = 0.04;
+      src.connect(this.windFilter); this.windFilter.connect(this.windGain); this.windGain.connect(this.ctx.destination);
+      src.start();
+      this.ready = true;
+    } catch (e) {}
+  },
+  updateAmbient(biome, weather) {
+    if (!this.ready || this.muted) return;
+    const freqMap = { coast: 420, village: 260, woods: 340, quarry: 190, ridge: 640, citadel: 520 };
+    const baseGain = weather === 'ash' ? 0.085 : (weather === 'mist' ? 0.06 : 0.035);
+    this.windFilter.frequency.setTargetAtTime(freqMap[biome] || 320, this.ctx.currentTime, 0.5);
+    this.windGain.gain.setTargetAtTime(baseGain, this.ctx.currentTime, 0.5);
+  },
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.windGain) this.windGain.gain.value = this.muted ? 0 : 0.04;
+    return this.muted;
+  },
+  tone(freq, dur, type = 'sine', vol = 0.12, slide = 0) {
+    if (!this.ready || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  },
+  burst(freq, dur, vol = 0.1, q = 1.2) {
+    if (!this.ready || this.muted || !this.noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    s.start(t); s.stop(t + dur + 0.02);
+  },
+  step(surface) {
+    const f = surface === 'stone' ? 680 : (surface === 'water' ? 920 : (surface === 'sand' ? 400 : 280));
+    this.burst(f + Math.random() * 80, 0.08, surface === 'stone' ? 0.06 : 0.04, 1.5);
+  },
+  swing() { this.burst(520, 0.14, 0.12, 0.9); this.tone(240, 0.12, 'triangle', 0.06, -120); },
+  hit(heavy) { this.burst(heavy ? 180 : 320, 0.12, 0.16, 1.0); this.tone(heavy ? 95 : 150, 0.14, 'sawtooth', 0.11, -70); },
+  roll() { this.burst(260, 0.18, 0.09, 0.7); },
+  pulse() { this.tone(180, 0.65, 'sine', 0.14, 340); this.tone(360, 0.7, 'triangle', 0.08, 180); },
+  pickup() { this.tone(587, 0.12, 'sine', 0.09); setTimeout(() => this.tone(880, 0.22, 'sine', 0.09), 70); },
+  ui() { this.tone(520, 0.06, 'triangle', 0.06); },
+  spire() {
+    [130.8, 196, 261.6, 329.6, 523.2].forEach((f, i) => {
+      setTimeout(() => this.tone(f, 1.6, i < 2 ? 'sawtooth' : 'sine', 0.09), i * 110);
+    });
+  },
+  ending(dark) {
+    const notes = dark ? [110, 130.8, 155.5, 220] : [220, 277.2, 329.6, 440, 554.4];
+    notes.forEach((f, i) => setTimeout(() => this.tone(f, 2.2, 'triangle', 0.1), i * 240));
+  }
+};
+
+/* =====================================================================
+   4. PROSEDÜREL DOKULAR (ZERO EXTERNAL IMAGE DEPENDENCIES)
+   ===================================================================== */
+function makeCanvasTex(kind) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const x = c.getContext('2d');
+  if (kind === 'grain') {
+    x.fillStyle = '#efefef'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 1800; i++) {
+      const v = 215 + Math.floor(Math.random() * 40);
+      x.fillStyle = `rgb(${v},${v},${v})`;
+      x.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 3, 2 + Math.random() * 3);
+    }
+  } else if (kind === 'wood') {
+    x.fillStyle = '#6f4e32'; x.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 16) {
+      x.fillStyle = y % 32 === 0 ? 'rgba(0,0,0,0.18)' : 'rgba(255,220,170,0.08)';
+      x.fillRect(0, y, 128, 2);
+      x.strokeStyle = 'rgba(40,22,8,0.22)';
+      x.beginPath(); x.moveTo(0, y + 8); x.bezierCurveTo(40, y + 4, 80, y + 12, 128, y + 7); x.stroke();
+    }
+  } else if (kind === 'stone') {
+    x.fillStyle = '#7c8184'; x.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 6; r++) {
+      const y = r * 22;
+      x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(0, y, 128, 2);
+      const off = (r % 2) * 20;
+      for (let col = -1; col < 4; col++) {
+        x.fillStyle = `rgba(${100 + Math.random()*50},${102 + Math.random()*48},${104 + Math.random()*46},0.45)`;
+        x.fillRect(col * 42 + off + 2, y + 2, 39, 19);
+      }
+    }
+  } else if (kind === 'shadow') {
+    const g = x.createRadialGradient(64, 64, 8, 64, 64, 58);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  if (kind !== 'shadow') { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; }
+  return tex;
+}
+
+const TEX_GRAIN = makeCanvasTex('grain'); TEX_GRAIN.repeat.set(22, 22);
+const TEX_WOOD = makeCanvasTex('wood');
+const TEX_STONE = makeCanvasTex('stone'); TEX_STONE.repeat.set(2, 2);
+const TEX_SHADOW = makeCanvasTex('shadow');
+
+/* =====================================================================
+   5. ARAZİ YÜKSEKLİK HARİTASI & BİYOM FONKSİYONLARI
+   ===================================================================== */
+function smoothstep(a, b, v) {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function getTerrainHeight(x, z) {
+  let h = 1.2 + Math.sin(x * 0.045) * 0.9 + Math.cos(z * 0.048) * 0.9 + Math.sin((x + z) * 0.025) * 0.7;
+
+  // Meşeliman Köyü düzleştirme (Merkez)
+  const dVillage = Math.hypot(x, z - 6);
+  const vMix = 1 - smoothstep(14, 30, dVillage);
+  h = h * (1 - vMix) + 1.35 * vMix;
+
+  // Kül Sahili / Fener Yarımadası (Güney)
+  const dCoast = Math.hypot(x, z - 66);
+  const cMix = 1 - smoothstep(12, 26, dCoast);
+  h = h * (1 - cMix) + 1.25 * cMix;
+  if (z > 82) h -= (z - 82) * 0.24;
+
+  // Fısıldayan Orman (Batı)
+  const dWoods = Math.hypot(x + 62, z + 2);
+  if (dWoods < 20) {
+    const fMix = 1 - smoothstep(9, 19, dWoods);
+    h = h * (1 - fMix) + 2.0 * fMix;
+  }
+
+  // Batık Taş Ocağı (Doğu — su havuzlu teras!)
+  const dQuarry = Math.hypot(x - 66, z - 4);
+  if (dQuarry < 38) {
+    const rim = (1 - smoothstep(18, 36, dQuarry)) * smoothstep(10, 22, dQuarry) * 4.8;
+    const basin = (1 - smoothstep(11, 22, dQuarry)) * -2.2;
+    const entryRamp = smoothstep(-28, -8, -(x - 66)) * (1 - smoothstep(6, 16, Math.abs(z - 4))); // batı giriş yolu açık
+    h += (rim + basin) * (1 - entryRamp * 0.9);
+  }
+  const dQSpire = Math.hypot(x - 66, z - 4);
+  if (dQSpire < 10) {
+    const qFlat = 1 - smoothstep(5.5, 9.5, dQSpire);
+    h = h * (1 - qFlat) + 0.55 * qFlat;
+  }
+
+  // Yüksek Sırt & Merkez Kale (Kuzey)
+  const ridgeUp = smoothstep(-22, -62, z) * 7.2;
+  const citadelUp = smoothstep(-74, -96, z) * 4.2;
+  const ridgeFade = 1 - smoothstep(42, 84, Math.abs(x));
+  h += (ridgeUp + citadelUp) * Math.max(0.25, ridgeFade);
+
+  // Rüzgar Dikilitaşı düzlüğü
+  const dWind = Math.hypot(x, z + 64);
+  if (dWind < 14) {
+    const wMix = 1 - smoothstep(7, 13, dWind);
+    h = h * (1 - wMix) + 8.6 * wMix;
+  }
+  // Merkez Kale avlusu düzlüğü
+  const dCit = Math.hypot(x, z + 102);
+  if (dCit < 22) {
+    const ctMix = 1 - smoothstep(12, 21, dCit);
+    h = h * (1 - ctMix) + 12.6 * ctMix;
+  }
+
+  // Ada dış sınırı denize iniş
+  const edge = Math.hypot(x * 0.95, z * 0.9);
+  if (edge > 106) h -= smoothstep(106, 134, edge) * 9.5;
+
+  return h;
+}
+
+function getBiome(x, z) {
+  if (z < -85 && Math.abs(x) < 34) return 'citadel';
+  if (z < -34) return 'ridge';
+  if (z > 42) return 'coast';
+  if (x < -28) return 'woods';
+  if (x > 28) return 'quarry';
+  return 'village';
+}
+
+function getSurfaceType(x, z) {
+  const h = getTerrainHeight(x, z);
+  if (h < 0.0) return 'water';
+  const b = getBiome(x, z);
+  if (b === 'coast') return 'sand';
+  if (b === 'quarry' || b === 'citadel' || b === 'ridge') return 'stone';
+  return 'grass';
+}
+
+function isOnRoad(x, z) {
+  // Ana kuzey-güney yolu + doğu-batı kavşağı
+  if (Math.abs(x) < 3.6 && z > -98 && z < 72) return true;
+  if (Math.abs(z - 4) < 3.4 && x > -62 && x < 64) return true;
+  return false;
+}
+
+/* =====================================================================
+   6. THREE.JS SAHNE, IŞIKLANDIRMA & GÖKYÜZÜ
+   ===================================================================== */
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+if (CONFIG.ENABLE_SHADOWS) {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+}
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bc4d8);
+scene.fog = new THREE.FogExp2(0x9bc4d8, 0.0085);
+
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 420);
+
+const hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x3b4933, 0.65);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff1d0, 1.35);
+sunLight.position.set(60, 90, 40);
+if (CONFIG.ENABLE_SHADOWS) {
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 10;
+  sunLight.shadow.camera.far = 260;
+  const d = 55;
+  sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0005;
+}
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// Güneş & Ay küreleri + Yıldızlar
+const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffeeb0 }));
+scene.add(sunOrb);
+const moonOrb = new THREE.Mesh(new THREE.SphereGeometry(4.5, 12, 12), new THREE.MeshBasicMaterial({ color: 0xdbeeff }));
+scene.add(moonOrb);
+
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(700 * 3);
+for (let i = 0; i < 700; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.random() * Math.PI * 0.45 + 0.1;
+  const r = 210;
+  starPos[i*3] = Math.cos(th)*Math.cos(ph)*r;
+  starPos[i*3+1] = Math.sin(ph)*r + 12;
+  starPos[i*3+2] = Math.sin(th)*Math.cos(ph)*r;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0.0 });
+scene.add(new THREE.Points(starGeo, starMat));
+
+/* =====================================================================
+   7. DÜNYA NESNELERİ, ÇARPIŞMALAR & VERİ YAPILARI
+   ===================================================================== */
+const colliders = [];     // {x, z, r}
+const swayObjects = [];   // Rüzgarda sallanan ağaç / ot
+const fireflies = [];     // Gece parlayan ateş böcekleri
+const villageLights = []; // Gece yanan köy fenerleri
+const birds = [];         // Gökyüzünde süzülen kuşlar
+const interactables = []; // {id, type, x, y, z, radius, mesh, data}
+const spires = [];        // 3 büyük Dikilitaş
+const enemies = [];       // Düşmanlar (Husk)
+const npcs = [];          // Mira, Bram, Vance
+const particles = [];     // Kıvılcım / darbe parçacıkları
+
+function addCol(x, z, r) { colliders.push({ x, z, r }); }
+
+function makeShadowDisc(r) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(r * 2, r * 2),
+    new THREE.MeshBasicMaterial({ map: TEX_SHADOW, transparent: true, depthWrite: false, opacity: 0.65 })
+  );
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.06;
+  return m;
+}
+
+// Arazi Mesh
+const terrainGeo = new THREE.PlaneGeometry(CONFIG.WORLD_SIZE, CONFIG.WORLD_SIZE, 118, 118);
+terrainGeo.rotateX(-Math.PI / 2);
+const posAttr = terrainGeo.attributes.position;
+const colors = new Float32Array(posAttr.count * 3);
+const colTmp = new THREE.Color();
+
+for (let i = 0; i < posAttr.count; i++) {
+  const x = posAttr.getX(i), z = posAttr.getZ(i);
+  const y = getTerrainHeight(x, z);
+  posAttr.setY(i, y);
+
+  if (y < -0.25) colTmp.setHex(0x28565d);
+  else if (isOnRoad(x, z) && y > 0.2) colTmp.setHex(0x9a8968);
+  else {
+    const b = getBiome(x, z);
+    if (b === 'coast') colTmp.setHex(0xb8a37b);
+    else if (b === 'village') colTmp.setHex(0x5b8244);
+    else if (b === 'woods') colTmp.setHex(0x2f5934);
+    else if (b === 'quarry') colTmp.setHex(y > 2.2 ? 0x777671 : 0x62736d);
+    else if (b === 'ridge') colTmp.setHex(y > 6.5 ? 0x6c7273 : 0x5c6852);
+    else if (b === 'citadel') colTmp.setHex(0x575c61);
+  }
+  // Hafif doğal renk çeşitliliği
+  colTmp.offsetHSL(0, 0, (Math.sin(x * 0.17) * Math.cos(z * 0.17)) * 0.045);
+  colors[i*3] = colTmp.r; colors[i*3+1] = colTmp.g; colors[i*3+2] = colTmp.b;
+}
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+terrainGeo.computeVertexNormals();
+
+const terrainMat = new THREE.MeshStandardMaterial({
+  vertexColors: true, map: TEX_GRAIN, roughness: 0.92, metalness: 0.02
+});
+const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+terrainMesh.receiveShadow = true;
+scene.add(terrainMesh);
+
+// Su düzlemi
+const waterGeo = new THREE.PlaneGeometry(360, 360, 28, 28);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: 0x268996, roughness: 0.2, metalness: 0.35, transparent: true, opacity: 0.76
+});
+const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+waterMesh.position.y = -0.35;
+scene.add(waterMesh);
+
+// Yardımcı Yapı İnşaatçıları
+const matWood = new THREE.MeshStandardMaterial({ map: TEX_WOOD, roughness: 0.85 });
+const matStone = new THREE.MeshStandardMaterial({ map: TEX_STONE, roughness: 0.88 });
+const matRoof = new THREE.MeshStandardMaterial({ color: 0x5a3525, roughness: 0.9 });
+const matGlowWarm = new THREE.MeshStandardMaterial({ color: 0xffd07a, emissive: 0xffaa33, emissiveIntensity: 1.5 });
+const matIron = new THREE.MeshStandardMaterial({ color: 0x454b52, roughness: 0.45, metalness: 0.7 });
+
+function buildCabin(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  const y = getTerrainHeight(x, z);
+  g.position.set(x, y, z); g.rotation.y = rotY;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.6, 5.4), matWood);
+  base.position.y = 1.8; base.castShadow = true; base.receiveShadow = true; g.add(base);
+  const found = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.7, 5.9), matStone);
+  found.position.y = 0.25; found.receiveShadow = true; g.add(found);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(5.5, 3.2, 4), matRoof);
+  roof.rotation.y = Math.PI / 4; roof.scale.set(1.06, 1, 0.88);
+  roof.position.y = 5.0; roof.castShadow = true; g.add(roof);
+  const chim = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.4, 0.9), matStone);
+  chim.position.set(2.1, 4.9, -1.2); chim.castShadow = true; g.add(chim);
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.0), matGlowWarm);
+  win.position.set(-1.5, 2.0, 2.72); g.add(win);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.2, 0.2), new THREE.MeshStandardMaterial({ color: 0x3b2616 }));
+  door.position.set(1.3, 1.1, 2.7); g.add(door);
+  scene.add(g);
+  addCol(x, z, 4.0);
+}
+
+function buildLantern(x, z) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.6, 6), matWood);
+  post.position.y = 1.8; post.castShadow = true; g.add(post);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.12), matIron);
+  arm.position.set(0.35, 3.5, 0); g.add(arm);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), matGlowWarm);
+  bulb.position.set(0.7, 3.2, 0); g.add(bulb);
+  const pl = new THREE.PointLight(0xffb454, 1.2, 16);
+  pl.position.set(0.7, 3.1, 0); g.add(pl);
+  villageLights.push(pl);
+  scene.add(g);
+  addCol(x, z, 0.4);
+}
+
+function buildTree(x, z, kind = 'pine') {
+  const y = getTerrainHeight(x, z);
+  if (y < 0.35) return;
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const sc = 0.8 + Math.random() * 0.65;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28*sc, 0.42*sc, 3.4*sc, 6), new THREE.MeshStandardMaterial({ color: 0x4b3523, roughness: 0.95 }));
+  trunk.position.y = 1.7*sc; trunk.castShadow = true; g.add(trunk);
+  if (kind === 'pine') {
+    const col = Math.random() > 0.4 ? 0x244f32 : 0x2f613b;
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, flatShading: true });
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((2.4 - i*0.55)*sc, (3.2 - i*0.35)*sc, 7), mat);
+      cone.position.y = (3.4 + i*1.75)*sc; cone.castShadow = true; cone.receiveShadow = true; g.add(cone);
+    }
+  } else {
+    const mat = new THREE.MeshStandardMaterial({ color: Math.random() > 0.3 ? 0x3b7137 : 0x56803d, roughness: 0.9, flatShading: true });
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3*sc, 0), mat);
+    crown.position.y = 4.4*sc; crown.castShadow = true; g.add(crown);
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5*sc, 0), mat);
+    crown2.position.set(1.2*sc, 3.9*sc, 0.6*sc); crown2.castShadow = true; g.add(crown2);
+  }
+  scene.add(g);
+  swayObjects.push({ obj: g, phase: Math.random() * Math.PI * 2, amp: 0.018 });
+  addCol(x, z, 0.65 * sc);
+}
+
+function buildRock(x, z, scale = 1.4, color = 0x6f7375) {
+  const y = getTerrainHeight(x, z);
+  const m = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(scale, 0),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.92, flatShading: true })
+  );
+  m.position.set(x, y + scale * 0.35, z);
+  m.scale.set(1 + Math.random()*0.4, 0.65 + Math.random()*0.5, 1 + Math.random()*0.4);
+  m.rotation.set(Math.random()*2, Math.random()*2, 0);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  addCol(x, z, scale * 0.8);
+}
+
+function buildArch(x, z, rotY = 0) {
+  const g = new THREE.Group(); g.position.set(x, getTerrainHeight(x, z), z); g.rotation.y = rotY;
+  const p1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6.5, 1.6), matStone); p1.position.set(-3.2, 3.1, 0); p1.castShadow = true; g.add(p1);
+  const p2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6.5, 1.6), matStone); p2.position.set(3.2, 3.1, 0); p2.castShadow = true; g.add(p2);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.5, 1.9), matStone); top.position.set(0, 6.6, 0); top.castShadow = true; g.add(top);
+  scene.add(g);
+}
+
+function buildCampfire(x, z) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), matStone);
+    st.position.set(Math.cos(a)*0.8, 0.15, Math.sin(a)*0.8); g.add(st);
+  }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.15, 6), new THREE.MeshBasicMaterial({ color: 0xff9d3b }));
+  flame.position.y = 0.65; g.add(flame);
+  const fl = new THREE.PointLight(0xff8c2a, 2.0, 18); fl.position.y = 1.1; g.add(fl);
+  villageLights.push(fl);
+  scene.add(g);
+  interactables.push({ id: `fire_${x}_${z}`, type: 'forge', x, y, z, radius: 3.4, mesh: flame, labelFn: () => tr('prompts.forge') });
+}
+
+// 1) Kül Sahili — Harap Deniz Feneri
+(function buildCoast() {
+  const fx = 10, fz = 73, fy = getTerrainHeight(fx, fz);
+  const g = new THREE.Group(); g.position.set(fx, fy, fz);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.9, 13, 8), matStone);
+  tower.position.y = 6.2; tower.castShadow = true; g.add(tower);
+  const topRing = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.1, 1.1, 8), matIron);
+  topRing.position.y = 12.6; g.add(topRing);
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), matGlowWarm);
+  beacon.position.y = 14.0; g.add(beacon);
+  const bLight = new THREE.PointLight(0xffb454, 1.8, 32); bLight.position.y = 14.2; g.add(bLight);
+  scene.add(g); addCol(fx, fz, 3.0);
+  buildCampfire(-6, 68);
+  buildRock(-12, 76, 2.2); buildRock(16, 64, 1.8); buildRock(-16, 60, 2.0);
+})();
+
+// 2) Meşeliman Köyü (Merkez)
+(function buildVillage() {
+  buildCabin(-13, 12, 0.3);
+  buildCabin(14, 11, -0.4);
+  buildCabin(-14, -5, 1.2);
+  buildCabin(15, -4, -1.35);
+  // Merkez Su Kuyusu
+  const wy = getTerrainHeight(0, 6);
+  const well = new THREE.Group(); well.position.set(-5, wy, 6);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 1.2, 10), matStone);
+  ring.position.y = 0.6; ring.castShadow = true; well.add(ring);
+  const wRoof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.3, 4), matRoof);
+  wRoof.position.y = 3.2; wRoof.rotation.y = Math.PI/4; well.add(wRoof);
+  const wCol1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.6, 0.2), matWood); wCol1.position.set(-1.1, 1.9, 0); well.add(wCol1);
+  const wCol2 = wCol1.clone(); wCol2.position.x = 1.1; well.add(wCol2);
+  scene.add(well); addCol(-5, 6, 1.7);
+
+  buildCampfire(5, 8);
+  buildLantern(-4, 18); buildLantern(4, 18);
+  buildLantern(-4, -8); buildLantern(4, -8);
+  buildLantern(-10, 4); buildLantern(10, 4);
+  // Görev Panosu
+  const qx = 6, qz = 16;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 0.2), matWood);
+  board.position.set(qx, getTerrainHeight(qx, qz) + 1.8, qz); board.castShadow = true; scene.add(board);
+  addCol(qx, qz, 1.0);
+})();
+
+// 3) Orman, Taş Ocağı & Sırt Doğası
+(function populateNature() {
+  // Fısıldayan Orman (Batı)
+  for (let i = 0; i < 65; i++) {
+    const x = -28 - Math.random() * 68;
+    const z = -42 + Math.random() * 88;
+    if (Math.hypot(x + 62, z + 2) < 15) continue;
+    if (isOnRoad(x, z)) continue;
+    buildTree(x, z, Math.random() > 0.3 ? 'pine' : 'oak');
+  }
+  // Parlayan mantarlar & ateş böcekleri
+  for (let i = 0; i < 24; i++) {
+    const x = -34 - Math.random() * 52, z = -34 + Math.random() * 72;
+    const y = getTerrainHeight(x, z);
+    const mush = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.45, 6),
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x45f5d7 : 0x779bff })
+    );
+    mush.position.set(x, y + 0.25, z); scene.add(mush);
+    const ff = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffe877 }));
+    ff.position.set(x, y + 1.6 + Math.random() * 1.5, z);
+    scene.add(ff); fireflies.push({ mesh: ff, bx: x, by: ff.position.y, bz: z, ph: Math.random() * 6.28 });
+  }
+  buildArch(-36, 4, Math.PI / 2); buildArch(-52, -16, 0.4);
+
+  // Köy çevresi ve sahil ağaçları
+  for (let i = 0; i < 36; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 22 + Math.random() * 14;
+    const x = Math.cos(ang) * rad, z = 6 + Math.sin(ang) * rad;
+    if (isOnRoad(x, z) || z > 36) continue;
+    buildTree(x, z, 'oak');
+  }
+
+  // Batık Taş Ocağı (Doğu)
+  for (let i = 0; i < 34; i++) {
+    const x = 36 + Math.random() * 56, z = -32 + Math.random() * 68;
+    if (Math.hypot(x - 66, z - 4) < 12 || isOnRoad(x, z)) continue;
+    buildRock(x, z, 1.3 + Math.random() * 1.5, i % 3 === 0 ? 0x5c686e : 0x7f786c);
+  }
+  // Terk edilmiş maden arabası
+  const cart = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.4), matIron);
+  cart.position.set(49, getTerrainHeight(49, 10) + 0.65, 10); cart.rotation.y = 0.4; cart.castShadow = true; scene.add(cart);
+  buildArch(42, 4, Math.PI / 2); buildArch(66, -18, 0.1);
+
+  // Yüksek Sırt (Kuzey)
+  for (let i = 0; i < 24; i++) {
+    const x = (Math.random() - 0.5) * 90, z = -34 - Math.random() * 54;
+    if (Math.hypot(x, z + 64) < 14 || isOnRoad(x, z)) continue;
+    if (i % 2 === 0) buildRock(x, z, 1.4 + Math.random() * 1.2, 0x62676b);
+    else buildTree(x, z, 'pine');
+  }
+})();
+
+// 4) Merkez Kale (Central Citadel — Kuzeyde heybetli arena!)
+(function buildCitadel() {
+  const cx = 0, cz = -102, cy = getTerrainHeight(cx, cz);
+  const g = new THREE.Group(); g.position.set(cx, cy, cz);
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(18, 20, 1.6, 12), matStone);
+  floor.position.y = -0.3; floor.receiveShadow = true; g.add(floor);
+  // Twin towers + arch gate behind Vance
+  [-11, 11].forEach(ox => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 17, 8), matStone);
+    t.position.set(ox, 8.2, -10); t.castShadow = true; t.receiveShadow = true; g.add(t);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(4.0, 5.2, 8), new THREE.MeshStandardMaterial({ color: 0x2c2935, roughness: 0.7 }));
+    cap.position.set(ox, 19.2, -10); cap.castShadow = true; g.add(cap);
+    const bra = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 8), new THREE.MeshBasicMaterial({ color: 0x8a48ff }));
+    bra.position.set(ox, 16.5, -6.7); g.add(bra);
+    addCol(cx + ox, cz - 10, 3.6);
+  });
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(22, 11, 3.2), matStone);
+  wall.position.set(0, 5.5, -11.5); wall.castShadow = true; wall.receiveShadow = true; g.add(wall);
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.35, 8, 24), new THREE.MeshStandardMaterial({ color: 0x4fd6e8, emissive: 0x2bc1d8, emissiveIntensity: 1.4 }));
+  coreRing.position.set(0, 7.2, -8.8); g.add(coreRing);
+  const citLight = new THREE.PointLight(0x6beeff, 2.2, 34); citLight.position.set(0, 7, -6); g.add(citLight);
+  scene.add(g);
+})();
+
+// 5) Üç Dikilitaş (Spires) & Çevresel Bulmaca Pilonları
+function createSpire(id, x, z, colorHex) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.8, 0.9, 8), matStone);
+  dais.position.y = 0.25; dais.receiveShadow = true; g.add(dais);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 2.2, 14, 6), new THREE.MeshStandardMaterial({ color: 0x49535c, roughness: 0.55, metalness: 0.4 }));
+  body.position.y = 7.2; body.castShadow = true; g.add(body);
+  const crystalMat = new THREE.MeshStandardMaterial({ color: 0x7a4242, emissive: 0xaa2828, emissiveIntensity: 0.9 });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.5, 0), crystalMat);
+  crystal.position.y = 15.8; g.add(crystal);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.18, 6, 18), new THREE.MeshBasicMaterial({ color: 0xff5a5a }));
+  ring.position.y = 10.5; ring.rotation.x = Math.PI / 3; g.add(ring);
+  // Gökyüzü Işını (Başta gizli)
+  const beamMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.4, 150, 12, 1, true), beamMat);
+  beam.position.y = 85; beam.visible = false; g.add(beam);
+  const light = new THREE.PointLight(0xff4444, 1.4, 24); light.position.y = 14; g.add(light);
+  scene.add(g); addCol(x, z, 2.4);
+
+  const spire = { id, x, y, z, activated: false, pylonsLit: 0, crystal, crystalMat, ring, beam, beamMat, light, colorHex, pylons: [] };
+  // 3 Çevresel Rün Pilonu
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const px = x + Math.cos(a) * 8.2, pz = z + Math.sin(a) * 8.2;
+    const py = getTerrainHeight(px, pz);
+    const pg = new THREE.Group(); pg.position.set(px, py, pz);
+    const pb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.8, 0.95), matStone);
+    pb.position.y = 1.4; pb.castShadow = true; pg.add(pb);
+    const orbMat = new THREE.MeshStandardMaterial({ color: 0x555555, emissive: 0xff4b4b, emissiveIntensity: 0.9 });
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), orbMat);
+    orb.position.y = 3.3; pg.add(orb);
+    scene.add(pg); addCol(px, pz, 0.7);
+    const pylonData = { lit: false, orb, orbMat, spire };
+    spire.pylons.push(pylonData);
+    interactables.push({
+      id: `pylon_${id}_${i}`, type: 'pylon', x: px, y: py, z: pz, radius: 3.3, mesh: orb, data: pylonData,
+      labelFn: () => tr('prompts.pylon', spire.pylonsLit, 3)
+    });
+  }
+  spires.push(spire);
+}
+
+createSpire('forest', -62, -2, 0x45ffdf);
+createSpire('quarry', 66, 4, 0x4cbfff);
+createSpire('wind', 0, -64, 0x9bff75);
+
+// 6) Bilgi Taşları (Memory Logs) & Ganimetler
+function createLoreStone(logIdx, x, z) {
+  const y = getTerrainHeight(x, z);
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const stone = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.6, 0.55), matStone);
+  stone.position.y = 1.3; stone.castShadow = true; g.add(stone);
+  const glyph = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 1.4), new THREE.MeshBasicMaterial({ color: 0xfad26a, side: THREE.DoubleSide }));
+  glyph.position.set(0, 1.4, 0.3); g.add(glyph);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfad26a, transparent: true, opacity: 0.0 }));
+  beacon.position.y = 6; g.add(beacon);
+  scene.add(g);
+  interactables.push({
+    id: `log_${logIdx}`, type: 'log', x, y, z, radius: 3.2, mesh: glyph, beacon, data: { logIdx, read: false },
+    labelFn: () => tr('prompts.log')
+  });
+}
+createLoreStone(0, -71, 7);
+createLoreStone(1, 74, -8);
+createLoreStone(2, 11, -72);
+
+function createLoot(kind, x, z) {
+  const y = getTerrainHeight(x, z);
+  let mesh;
+  if (kind === 'herb') {
+    mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0x5be36b, emissive: 0x208030, emissiveIntensity: 0.6 }));
+    mesh.position.set(x, y + 0.55, z);
+  } else if (kind === 'iron') {
+    mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), new THREE.MeshStandardMaterial({ color: 0x8997a8, roughness: 0.35, metalness: 0.8 }));
+    mesh.position.set(x, y + 0.55, z);
+  } else if (kind === 'relic') {
+    mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: 0x52f2ea, emissive: 0x27d8d8, emissiveIntensity: 1.1 }));
+    mesh.position.set(x, y + 0.85, z);
+  } else {
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.85), new THREE.MeshStandardMaterial({ color: 0x7b4c24, emissive: 0x3b240b }));
+    mesh.position.set(x, y + 0.45, z); mesh.castShadow = true;
+  }
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0x52f2ea, transparent: true, opacity: 0.0 }));
+  beacon.position.y = 4; mesh.add(beacon);
+  scene.add(mesh);
+  interactables.push({
+    id: `loot_${kind}_${x}_${z}`, type: kind === 'chest' ? 'chest' : 'loot', x, y, z, radius: 3.1, mesh, beacon, data: { kind, taken: false },
+    labelFn: () => tr(kind === 'chest' ? 'prompts.chest' : `prompts.loot_${kind}`)
+  });
+}
+
+// Harita genelinde ganimetler
+[[-8,42],[9,38],[-22,8],[-42,14],[-50,-14],[-74,-12],[18,22],[40,-4],[-16,-36],[18,-48]].forEach(([x,z]) => createLoot('herb', x, z));
+[[28,12],[46,-10],[58,14],[72,-2],[-56,18],[-12,-50],[12,-58]].forEach(([x,z]) => createLoot('iron', x, z));
+[[-46,-2],[54,6],[-8,-44],[4,28]].forEach(([x,z]) => createLoot('relic', x, z));
+createLoot('chest', -76, -16); createLoot('chest', 78, 12); createLoot('chest', -14, -70);
+
+// Gökyüzünde kuşlar
+for (let i = 0; i < 10; i++) {
+  const b = new THREE.Group();
+  const w1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.35), new THREE.MeshBasicMaterial({ color: 0x262f33 }));
+  w1.position.x = -0.5; const w2 = w1.clone(); w2.position.x = 0.5;
+  b.add(w1, w2); scene.add(b);
+  birds.push({ grp: b, w1, w2, rad: 35 + Math.random()*55, spd: 0.14 + Math.random()*0.12, h: 24 + Math.random()*14, ang: Math.random()*6.28 });
+}
+
+// Hava durumu parçacıkları (Yağmur/Kül)
+const pCount = 320;
+const wPartGeo = new THREE.BufferGeometry();
+const wPartPos = new Float32Array(pCount * 3);
+for (let i = 0; i < pCount; i++) {
+  wPartPos[i*3] = (Math.random() - 0.5) * 60;
+  wPartPos[i*3+1] = Math.random() * 28;
+  wPartPos[i*3+2] = (Math.random() - 0.5) * 60;
+}
+wPartGeo.setAttribute('position', new THREE.BufferAttribute(wPartPos, 3));
+const wPartMat = new THREE.PointsMaterial({ color: 0xd9d2c7, size: 0.25, transparent: true, opacity: 0 });
+const wParts = new THREE.Points(wPartGeo, wPartMat);
+scene.add(wParts);
+
+/* =====================================================================
+   8. KARAKTER MODELLERİ (KAEL, NPC'LER, HUSK DÜŞMANLARI)
+   ===================================================================== */
+function buildHumanoid({ bodyCol, cloakCol, skinCol, scale = 1, weaponCol = null }) {
+  const g = new THREE.Group();
+  const matB = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.8 });
+  const matS = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.7 });
+  const matC = new THREE.MeshStandardMaterial({ color: cloakCol, roughness: 0.85, side: THREE.DoubleSide });
+
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.85, 6), matB);
+  legL.position.set(-0.2, 0.42, 0); legL.castShadow = true; g.add(legL);
+  const legR = legL.clone(); legR.position.x = 0.2; g.add(legR);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.98, 0.45), matB);
+  torso.position.y = 1.32; torso.castShadow = true; g.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), matS);
+  head.position.y = 2.08; head.castShadow = true; g.add(head);
+
+  const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.05, 0.1), matC);
+  cloak.position.set(0, 1.24, -0.27); cloak.rotation.x = 0.16; cloak.castShadow = true; g.add(cloak);
+
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.75, 6), matB);
+  armL.position.set(-0.5, 1.4, 0); armL.castShadow = true; g.add(armL);
+
+  const armR = new THREE.Group(); armR.position.set(0.5, 1.65, 0);
+  const armRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.75, 6), matB);
+  armRMesh.position.y = -0.28; armRMesh.castShadow = true; armR.add(armRMesh);
+  let bladeMat = null;
+  if (weaponCol !== null) {
+    bladeMat = new THREE.MeshStandardMaterial({ color: weaponCol, emissive: weaponCol, emissiveIntensity: 0.45, metalness: 0.8, roughness: 0.2 });
+    const sword = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.7, 0.2), bladeMat);
+    sword.position.set(0, -0.58, 0.55); sword.rotation.x = Math.PI / 2.2; armR.add(sword);
+  }
+  g.add(armR);
+  g.add(makeShadowDisc(0.85));
+  g.scale.setScalar(scale);
+  return { grp: g, legL, legR, armL, armR, cloak, bladeMat, head };
+}
+
+// Kael (Oyuncu)
+const playerRig = buildHumanoid({ bodyCol: 0x2a4552, cloakCol: 0xa64638, skinCol: 0xe3b996, weaponCol: 0x8ef2ea });
+const player = playerRig.grp;
+const startX = 0, startZ = 66;
+player.position.set(startX, getTerrainHeight(startX, startZ), startZ);
+scene.add(player);
+
+// Kılıç Savurma İzi & Rezonans Halkası
+const swingArc = new THREE.Mesh(
+  new THREE.RingGeometry(1.4, 3.0, 18, 1, -0.9, 1.8),
+  new THREE.MeshBasicMaterial({ color: 0x62fff0, transparent: true, opacity: 0, side: THREE.DoubleSide })
+);
+swingArc.rotation.x = -Math.PI / 2; swingArc.position.y = 1.3;
+player.add(swingArc);
+
+const pulseRing = new THREE.Mesh(
+  new THREE.TorusGeometry(1.0, 0.22, 8, 32),
+  new THREE.MeshBasicMaterial({ color: 0x4df0ff, transparent: true, opacity: 0 })
+);
+pulseRing.rotation.x = Math.PI / 2; pulseRing.visible = false;
+scene.add(pulseRing);
+
+// NPC'ler
+function addNPC(id, x, z, colors, scale = 1) {
+  const rig = buildHumanoid(colors);
+  const y = getTerrainHeight(x, z);
+  rig.grp.position.set(x, y, z); rig.grp.scale.setScalar(scale);
+  scene.add(rig.grp);
+  const npc = { id, x, y, z, rig, visible: true };
+  npcs.push(npc);
+  interactables.push({
+    id: `npc_${id}`, type: 'npc', x, y, z, radius: 3.4, mesh: rig.grp, data: npc,
+    labelFn: () => tr('prompts.talk', tr(`npcs.${id}.name`))
+  });
+}
+addNPC('mira', 0, 56, { bodyCol: 0x2f6d63, cloakCol: 0x3b9c87, skinCol: 0xe6bf9f });
+addNPC('bram', 8, 10, { bodyCol: 0x5c3926, cloakCol: 0x2d2420, skinCol: 0xd9a784 }, 1.08);
+addNPC('vance', 0, -4, { bodyCol: 0x322634, cloakCol: 0x8f242c, skinCol: 0xdcc0ad, weaponCol: 0xc248ff }, 1.15);
+
+// Düşmanlar (The Husk)
+function spawnEnemy(type, x, z) {
+  const isHeavy = type === 'heavy';
+  const isVance = type === 'vance';
+  const maxHp = isVance ? 260 : (isHeavy ? 130 : (type === 'ridge' ? 88 : 58));
+  const dmg = isVance ? 22 : (isHeavy ? 18 : 11);
+  const speed = isHeavy ? 3.9 : (isVance ? 5.8 : 5.4);
+  const scale = isHeavy ? 1.48 : (isVance ? 1.24 : 0.98);
+  const rig = buildHumanoid({
+    bodyCol: isVance ? 0x291a33 : (isHeavy ? 0x56534d : 0x2e2d34),
+    cloakCol: isVance ? 0x99202e : (isHeavy ? 0x3f3c36 : 0x4b2a34),
+    skinCol: isVance ? 0xd9bfd0 : 0x1a171c,
+    scale, weaponCol: isVance ? 0xff426a : 0xff623b
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: isVance ? 0xff3b7d : 0xff7033 });
+  const eye1 = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat); eye1.position.set(-0.11, 2.1, 0.28);
+  const eye2 = eye1.clone(); eye2.position.x = 0.11; rig.grp.add(eye1, eye2);
+  const y = getTerrainHeight(x, z);
+  rig.grp.position.set(x, y, z);
+  scene.add(rig.grp);
+  const e = {
+    type, x, z, homeX: x, homeZ: z, y, hp: maxHp, maxHp, dmg, speed, rig,
+    alive: true, stun: 0, atkCD: 0, telegraph: 0, hitFlash: 0, bob: Math.random() * 6
+  };
+  enemies.push(e);
+  return e;
+}
+
+// Bölüm I: Mira'yı çevreleyen devriye
+spawnEnemy('scout', -4.5, 52);
+spawnEnemy('scout', 4.5, 52);
+// Orman
+spawnEnemy('scout', -46, 2); spawnEnemy('scout', -60, 8); spawnEnemy('scout', -68, -10); spawnEnemy('scout', -54, -14);
+// Taş Ocağı
+spawnEnemy('heavy', 58, 6); spawnEnemy('heavy', 72, -2); spawnEnemy('scout', 66, 16);
+// Yüksek Sırt
+spawnEnemy('ridge', -8, -50); spawnEnemy('ridge', 9, -56); spawnEnemy('heavy', -6, -70);
+
+/* =====================================================================
+   9. OYUN DURUMU, SAVAŞ, GÖREVLER & ENVANTER
+   ===================================================================== */
+const state = {
+  started: false, ended: false, paused: false,
+  hp: 100, maxHp: 100, stamina: 100, maxStamina: 100, res: 100, maxRes: 100,
+  yaw: Math.PI, // Kuzeye (-Z) dönük
+  camYaw: 0, camPitch: 0.42, camDist: 10.5,
+  rollTimer: 0, rollDir: new THREE.Vector3(),
+  atkTimer: 0, atkCD: 0, combo: 0, hitStop: 0, shake: 0,
+  inv: { herb: 1, iron: 0, relic: 0, tonic: 2, bladeLv: 1, vitalLv: 0 },
+  logsFound: new Set(),
+  questStage: 'rescue', // rescue -> talk_mira -> village -> spires -> citadel -> fight_vance -> done
+  vanceMoved: false, vanceBoss: null,
+  kills: 0, elapsed: 0, stepDist: 0,
+  dayTime: 0.34, // Sabah ışığında başla!
+  weather: 'clear', weatherTimer: 40,
+  pulseTimer: 0, revealTimer: 0,
+  nearestInteract: null
+};
+
+const keys = {};
+let dmgPopups = [];
+
+function spawnBurst(pos, colorHex, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), new THREE.MeshBasicMaterial({ color: colorHex }));
+    m.position.copy(pos);
+    scene.add(m);
+    particles.push({
+      mesh: m,
+      vel: new THREE.Vector3((Math.random()-0.5)*7, 2 + Math.random()*5, (Math.random()-0.5)*7),
+      life: 0.35 + Math.random() * 0.25
+    });
+  }
+}
+
+function addDmgPopup(worldPos, text, color = '#fff0a8') {
+  const el = document.createElement('div');
+  el.className = 'dmg-num'; el.textContent = text; el.style.color = color;
+  document.getElementById('world-labels').appendChild(el);
+  dmgPopups.push({ el, pos: worldPos.clone(), life: 0.85, maxLife: 0.85 });
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2700);
+}
+
+function getAttackDmg() { return CONFIG.BASE_DAMAGE + (state.inv.bladeLv - 1) * 14 + state.combo * 4; }
+
+function performAttack() {
+  if (!state.started || state.paused || state.ended || state.atkCD > 0 || state.rollTimer > 0) return;
+  Sound.swing();
+  state.combo = (state.combo + 1) % 3;
+  state.atkTimer = 0.24; state.atkCD = 0.34;
+  swingArc.material.opacity = 0.85;
+  swingArc.rotation.z = state.combo % 2 === 0 ? -0.4 : 0.4;
+
+  const fwd = new THREE.Vector3(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+  let hitAny = false;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const dx = e.x - player.position.x, dz = e.z - player.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 4.2) {
+      const toE = new THREE.Vector3(dx, 0, dz).normalize();
+      if (toE.dot(fwd) > -0.15 || dist < 1.8) {
+        const dmg = getAttackDmg();
+        e.hp -= dmg; e.hitFlash = 0.16;
+        e.x += toE.x * 1.1; e.z += toE.z * 1.1;
+        spawnBurst(new THREE.Vector3(e.x, e.y + 1.4, e.z), 0xffc066, 9);
+        addDmgPopup(new THREE.Vector3(e.x, e.y + 2.6, e.z), `-${dmg}`, '#ffe082');
+        hitAny = true;
+        if (e.hp <= 0) handleEnemyKill(e);
+      }
+    }
+  }
+  if (hitAny) {
+    Sound.hit(state.combo === 2);
+    state.hitStop = 0.048; state.shake = 0.24;
+  }
+}
+
+function handleEnemyKill(e) {
+  e.alive = false;
+  scene.remove(e.rig.grp);
+  spawnBurst(new THREE.Vector3(e.x, e.y + 1.2, e.z), 0x4ef5e2, 16);
+  state.kills++;
+  if (e.type === 'heavy') { state.inv.relic++; state.inv.iron += 2; toast(tr('toasts.picked', 1, tr('items.relic'))); }
+  else if (Math.random() > 0.35) { state.inv.iron++; toast(tr('toasts.picked', 1, tr('items.iron'))); }
+
+  // İlk iki sahil devriyesi öldüyse Mira görevi
+  if (state.questStage === 'rescue') {
+    const patrolAlive = enemies.filter(x => x.alive && x.homeZ > 45).length;
+    if (patrolAlive === 0) { state.questStage = 'talk_mira'; toast(tr('q_talk_mira')); }
+  }
+  // Vance bossu yenildiyse final diyaloğu!
+  if (e.type === 'vance' && state.questStage === 'fight_vance') {
+    state.questStage = 'done_boss';
+    setTimeout(() => openDialogue('vance', 'vance_after_fight'), 450);
+  }
+}
+
+function performPulse() {
+  if (!state.started || state.paused || state.ended) return;
+  if (state.res < CONFIG.PULSE_COST) { toast(tr('toasts.noRes')); return; }
+  state.res -= CONFIG.PULSE_COST;
+  state.pulseTimer = 0.65; state.revealTimer = 6.0;
+  pulseRing.visible = true;
+  pulseRing.position.set(player.position.x, player.position.y + 0.8, player.position.z);
+  pulseRing.scale.setScalar(0.5);
+  Sound.pulse();
+  state.shake = 0.18;
+  toast(tr('toasts.pulseScan'));
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const dist = Math.hypot(e.x - player.position.x, e.z - player.position.z);
+    if (dist < 11.5) {
+      e.stun = 2.6; e.hp -= 12; e.hitFlash = 0.2;
+      addDmgPopup(new THREE.Vector3(e.x, e.y + 2.5, e.z), 'STUN -12', '#52f2ff');
+      if (e.hp <= 0) handleEnemyKill(e);
+    }
+  }
+}
+
+function drinkTonic() {
+  if (!state.started || state.paused || state.ended) return;
+  if (state.inv.tonic <= 0) { toast(tr('toasts.noTonic')); return; }
+  state.inv.tonic--;
+  state.hp = Math.min(state.maxHp, state.hp + 45);
+  Sound.pickup();
+  spawnBurst(player.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 0x6dff88, 12);
+  toast(tr('toasts.tonic'));
+}
+
+function activatePylon(inter) {
+  const p = inter.data;
+  if (p.lit) return;
+  p.lit = true;
+  p.orbMat.color.setHex(0x88fff6); p.orbMat.emissive.setHex(0x28e8df);
+  p.spire.pylonsLit++;
+  Sound.pickup();
+  spawnBurst(new THREE.Vector3(inter.x, inter.y + 3.2, inter.z), 0x4ef5ff, 14);
+  if (p.spire.pylonsLit >= 3) {
+    p.spire.activated = true;
+    p.spire.crystalMat.color.setHex(p.spire.colorHex);
+    p.spire.crystalMat.emissive.setHex(p.spire.colorHex);
+    p.spire.ring.material.color.setHex(p.spire.colorHex);
+    p.spire.beam.visible = true;
+    p.spire.light.color.setHex(p.spire.colorHex);
+    p.spire.light.intensity = 2.8;
+    Sound.spire();
+    state.shake = 0.55;
+    state.inv.relic += 2;
+    toast(tr('toasts.spireOn', tr(`spires.${p.spire.id}`)));
+    const count = spires.filter(s => s.activated).length;
+    if (count >= 3 && state.questStage === 'spires') {
+      state.questStage = 'citadel';
+      moveVanceToCitadel();
+    }
+  } else {
+    toast(tr('toasts.pylonOn', p.spire.pylonsLit));
+  }
+}
+
+function moveVanceToCitadel() {
+  if (state.vanceMoved) return;
+  state.vanceMoved = true;
+  const v = npcs.find(n => n.id === 'vance');
+  if (v) {
+    v.x = 0; v.z = -98; v.y = getTerrainHeight(v.x, v.z);
+    v.rig.grp.position.set(v.x, v.y, v.z);
+    const inter = interactables.find(i => i.id === 'npc_vance');
+    if (inter) { inter.x = v.x; inter.y = v.y; inter.z = v.z; }
+  }
+}
+
+function doInteract() {
+  if (!state.started || state.paused || state.ended || !state.nearestInteract) return;
+  const it = state.nearestInteract;
+  if (it.type === 'npc') {
+    const id = it.data.id;
+    if (id === 'mira') {
+      if (state.questStage === 'rescue' || state.questStage === 'talk_mira') openDialogue('mira', 'mira_1');
+      else openDialogue('mira', 'mira_idle');
+    } else if (id === 'bram') openDialogue('bram', 'bram_talk');
+    else if (id === 'vance') {
+      if (state.questStage === 'village') openDialogue('vance', 'vance_intro');
+      else if (state.questStage === 'spires') openDialogue('vance', 'vance_wait', [spires.filter(s=>s.activated).length]);
+      else if (state.questStage === 'citadel') openDialogue('vance', 'vance_final');
+      else openDialogue('vance', 'vance_intro');
+    }
+  } else if (it.type === 'pylon') {
+    activatePylon(it);
+  } else if (it.type === 'log') {
+    if (!it.data.read) {
+      it.data.read = true; state.logsFound.add(it.data.logIdx);
+      it.mesh.visible = false; Sound.spire();
+      toast(tr('toasts.logFound'));
+    }
+  } else if (it.type === 'loot') {
+    if (!it.data.taken) {
+      it.data.taken = true; it.mesh.visible = false;
+      state.inv[it.data.kind]++;
+      Sound.pickup();
+      toast(tr('toasts.picked', 1, tr(`items.${it.data.kind}`)));
+    }
+  } else if (it.type === 'chest') {
+    if (!it.data.taken) {
+      it.data.taken = true; it.mesh.visible = false;
+      state.inv.relic += 2; state.inv.iron += 2; state.inv.tonic++;
+      Sound.spire();
+      toast(tr('toasts.chestOpen'));
+    }
+  } else if (it.type === 'forge') {
+    toggleInv(true);
+  }
+}
+
+/* =====================================================================
+   10. DİYALOG, ENVANTER, HARİTA & BİTİŞ ARAYÜZLERİ
+   ===================================================================== */
+let typeTimer = null;
+function portraitSVG(id) {
+  const c = id === 'mira' ? '#43d4b8' : (id === 'bram' ? '#e69f56' : '#d6455d');
+  return `<svg viewBox="0 0 80 80" width="74" height="74">
+    <defs><radialGradient id="pg" cx="50%" cy="40%" r="60%"><stop offset="0%" stop-color="${c}" stop-opacity=".4"/><stop offset="100%" stop-color="#111" stop-opacity="0"/></radialGradient></defs>
+    <rect width="80" height="80" fill="url(#pg)"/>
+    <path d="M16 78 Q40 48 64 78 Z" fill="#182226" stroke="${c}" stroke-width="2"/>
+    <circle cx="40" cy="34" r="14" fill="#d9b496" stroke="${c}" stroke-width="1.5"/>
+    <path d="${id==='mira'?'M24 38 Q40 12 56 38':(id==='vance'?'M24 26 L40 14 L56 26 L54 36 L26 36 Z':'M26 30 Q40 18 54 30')}" fill="${c}" opacity="0.85"/>
+  </svg>`;
+}
+
+function openDialogue(npcId, nodeKey, args = []) {
+  state.paused = true;
+  const modal = document.getElementById('dialogue-modal');
+  modal.classList.add('open');
+  document.getElementById('dlg-portrait').innerHTML = portraitSVG(npcId);
+  document.getElementById('dlg-name').textContent = tr(`npcs.${npcId}.name`);
+  document.getElementById('dlg-role').textContent = tr(`npcs.${npcId}.role`);
+
+  const node = LANG[curLang].dlg[nodeKey];
+  let fullText = node.text;
+  args.forEach((a, i) => { fullText = fullText.replace(`{${i}}`, a); });
+
+  const textEl = document.getElementById('dlg-text');
+  textEl.textContent = '';
+  clearInterval(typeTimer);
+  let idx = 0;
+  typeTimer = setInterval(() => {
+    textEl.textContent += fullText[idx++] || '';
+    if (idx >= fullText.length) clearInterval(typeTimer);
+  }, 16);
+
+  const cWrap = document.getElementById('dlg-choices');
+  cWrap.innerHTML = '';
+  node.choices.forEach(ch => {
+    const b = document.createElement('button'); b.className = 'dlg-choice'; b.textContent = ch.label;
+    b.onclick = () => {
+      Sound.ui();
+      if (ch.next) openDialogue(npcId, ch.next);
+      else if (ch.action === 'finish_mira') { state.questStage = 'village'; closeModals(); }
+      else if (ch.action === 'start_act2') { state.questStage = 'spires'; closeModals(); }
+      else if (ch.action === 'heal') { state.hp = state.maxHp; Sound.pickup(); closeModals(); }
+      else if (ch.action === 'open_inv') { closeModals(); toggleInv(true); }
+      else if (ch.action === 'fight_vance') {
+        closeModals();
+        state.questStage = 'fight_vance';
+        const vNpc = npcs.find(n => n.id === 'vance');
+        if (vNpc) { vNpc.rig.grp.visible = false; }
+        const inter = interactables.find(i => i.id === 'npc_vance');
+        if (inter) inter.disabled = true;
+        state.vanceBoss = spawnEnemy('vance', 0, -96);
+      } else if (ch.action === 'ending_restore') triggerEnding('restore');
+      else if (ch.action === 'ending_seize') triggerEnding('seize');
+      else closeModals();
+    };
+    cWrap.appendChild(b);
+  });
+}
+
+function triggerEnding(kind) {
+  closeModals();
+  state.ended = true; state.paused = true;
+  if (kind === 'restore') {
+    scene.fog.density = 0.003; scene.background.setHex(0x88d4f2);
+    spires.forEach(s => s.beamMat.color.setHex(0xffefa0));
+    Sound.ending(false);
+  } else if (kind === 'seize') {
+    scene.fog.density = 0.009; scene.background.setHex(0x28183b);
+    spires.forEach(s => s.beamMat.color.setHex(0xff3b52));
+    Sound.ending(true);
+  } else {
+    Sound.ending(true);
+  }
+  const mm = Math.floor(state.elapsed / 60), ss = Math.floor(state.elapsed % 60);
+  document.getElementById('end-title').textContent = tr(`endings.${kind}.title`);
+  document.getElementById('end-text').textContent = tr(`endings.${kind}.text`);
+  document.getElementById('end-stats').textContent = tr('endings.stats', mm, ss, state.kills, state.logsFound.size, state.inv.bladeLv);
+  document.getElementById('btn-restart').textContent = tr('endings.restart');
+  document.getElementById('end-modal').classList.add('open');
+}
+
+function closeModals() {
+  clearInterval(typeTimer);
+  document.querySelectorAll('.overlay-modal').forEach(m => { if (m.id !== 'end-modal') m.classList.remove('open'); });
+  if (!state.ended) state.paused = false;
+}
+
+function toggleInv(forceOpen) {
+  if (!state.started || state.ended) return;
+  const m = document.getElementById('inv-modal');
+  const open = forceOpen !== undefined ? forceOpen : !m.classList.contains('open');
+  closeModals();
+  if (open) { renderInv(); m.classList.add('open'); state.paused = true; Sound.ui(); }
+}
+
+function renderInv() {
+  document.getElementById('inv-title').textContent = tr('invTitle');
+  document.getElementById('inv-sec-res').textContent = tr('invRes');
+  document.getElementById('inv-sec-craft').textContent = tr('invCraft');
+  document.getElementById('inv-sec-logs').textContent = tr('invLogs');
+
+  document.getElementById('inv-items').innerHTML = [
+    ['herb', '🌿'], ['iron', '⛏️'], ['relic', '💎'], ['tonic', '🧪']
+  ].map(([k, ic]) => `<div class="inv-row"><span>${ic} ${tr('items.'+k)}</span><b>${state.inv[k]}</b></div>`).join('');
+
+  const lv = state.inv.bladeLv;
+  const ironCost = lv * 2, relicCost = lv;
+  const canTonic = state.inv.herb >= 2;
+  const canBlade = lv < 4 && state.inv.iron >= ironCost && state.inv.relic >= relicCost;
+  const canVital = state.inv.vitalLv < 3 && state.inv.relic >= 1 && state.inv.herb >= 2;
+
+  document.getElementById('inv-craft').innerHTML = `
+    <div class="inv-row"><span>${tr('items.craftTonic')}</span><button class="craft-btn" id="c-tonic" ${canTonic?'':'disabled'}>${tr('items.makeBtn')}</button></div>
+    <div class="inv-row"><span>${lv<4?tr('items.upgBlade', lv, lv+1)+` (${ironCost}⛏ ${relicCost}💎)`:tr('items.upgBlade',4,4)}</span><button class="craft-btn" id="c-blade" ${canBlade?'':'disabled'}>${lv<4?tr('items.makeBtn'):tr('items.maxed')}</button></div>
+    <div class="inv-row"><span>${tr('items.upgVital')} (1💎 2🌿)</span><button class="craft-btn" id="c-vital" ${canVital?'':'disabled'}>${state.inv.vitalLv<3?tr('items.makeBtn'):tr('items.maxed')}</button></div>
+  `;
+  const ct = document.getElementById('c-tonic');
+  if (ct) ct.onclick = () => { state.inv.herb -= 2; state.inv.tonic++; Sound.pickup(); toast(tr('toasts.crafted')); renderInv(); };
+  const cb = document.getElementById('c-blade');
+  if (cb) cb.onclick = () => {
+    state.inv.iron -= ironCost; state.inv.relic -= relicCost; state.inv.bladeLv++;
+    const cols = [0x8ef2ea, 0x56f09e, 0xffc652, 0xff5a8a];
+    if (playerRig.bladeMat) { const c = cols[state.inv.bladeLv-1]; playerRig.bladeMat.color.setHex(c); playerRig.bladeMat.emissive.setHex(c); }
+    Sound.spire(); toast(tr('toasts.upgraded', state.inv.bladeLv)); renderInv();
+  };
+  const cv = document.getElementById('c-vital');
+  if (cv) cv.onclick = () => {
+    state.inv.relic--; state.inv.herb -= 2; state.inv.vitalLv++;
+    state.maxHp += 15; state.hp += 15; state.maxStamina += 15; state.stamina += 15;
+    Sound.pickup(); toast(tr('toasts.vitalUp')); renderInv();
+  };
+
+  const logBox = document.getElementById('inv-logs');
+  if (state.logsFound.size === 0) logBox.innerHTML = `<div style="font-size:12.5px;color:#9da8ad">${tr('noLogs')}</div>`;
+  else {
+    logBox.innerHTML = '';
+    LANG[curLang].logs.forEach(l => {
+      if (state.logsFound.has(l.id)) logBox.innerHTML += `<div class="log-entry"><strong>${l.title}</strong>${l.text}</div>`;
+    });
+  }
+}
+
+function toggleMap() {
+  if (!state.started || state.ended) return;
+  const m = document.getElementById('map-modal');
+  const open = !m.classList.contains('open');
+  closeModals();
+  if (open) { renderMap(); m.classList.add('open'); state.paused = true; Sound.ui(); }
+}
+
+function renderMap() {
+  document.getElementById('map-title').textContent = tr('mapTitle');
+  document.getElementById('map-legend').innerHTML = LANG[curLang].legendHtml;
+  const mc = document.getElementById('map-canvas'), ctx = mc.getContext('2d');
+  const W = mc.width, H = mc.height, scale = 260;
+  const toC = (x, z) => [((x + scale/2) / scale) * W, ((z + scale/2) / scale) * H];
+  ctx.clearRect(0, 0, W, H);
+  // Biyom pikselleri
+  const step = 6;
+  for (let py = 0; py < H; py += step) {
+    for (let px = 0; px < W; px += step) {
+      const wx = (px / W) * scale - scale/2, wz = (py / H) * scale - scale/2;
+      const h = getTerrainHeight(wx, wz);
+      if (h < -0.25) ctx.fillStyle = '#1b4f5a';
+      else if (isOnRoad(wx, wz)) ctx.fillStyle = '#9c8a6b';
+      else {
+        const b = getBiome(wx, wz);
+        ctx.fillStyle = { coast:'#b09b74', village:'#4c763e', woods:'#294e2e', quarry:'#697370', ridge:'#5a635e', citadel:'#4a4e59' }[b];
+      }
+      ctx.fillRect(px, py, step, step);
+    }
+  }
+  // Bilgi taşları
+  interactables.filter(i => i.type === 'log').forEach(l => {
+    const [cx, cy] = toC(l.x, l.z);
+    ctx.fillStyle = '#f4d06f'; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 6.28); ctx.fill();
+  });
+  // Dikilitaşlar
+  spires.forEach(s => {
+    const [cx, cy] = toC(s.x, s.z);
+    ctx.fillStyle = s.activated ? '#4fd6e8' : '#ff5252';
+    ctx.beginPath(); ctx.arc(cx, cy, 7, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  });
+  // Biyom isimleri
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  [['village',0,6],['woods',-64,14],['quarry',66,22],['ridge',0,-52],['citadel',0,-102],['coast',0,68]].forEach(([k,x,z]) => {
+    const [cx, cy] = toC(x, z); ctx.fillText(tr(`biomes.${k}`), cx, cy + 16);
+  });
+  // Oyuncu oku
+  const [px, py] = toC(player.position.x, player.position.z);
+  ctx.save(); ctx.translate(px, py); ctx.rotate(-state.yaw + Math.PI);
+  ctx.fillStyle = '#ffd84d'; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function getQuestTarget() {
+  if (state.questStage === 'rescue') return { x: 0, z: 52 };
+  if (state.questStage === 'talk_mira') return { x: 0, z: 56 };
+  if (state.questStage === 'village') return { x: 0, z: -4 };
+  if (state.questStage === 'spires') {
+    const rem = spires.find(s => !s.activated);
+    return rem ? { x: rem.x, z: rem.z } : { x: 0, z: -98 };
+  }
+  return { x: 0, z: -98 };
+}
+
+function applyLanguageUI() {
+  document.getElementById('title-sub').textContent = tr('subtitle');
+  document.getElementById('title-desc').textContent = tr('intro');
+  document.getElementById('btn-start').textContent = tr('startBtn');
+  document.getElementById('btn-map').textContent = tr('mapBtn');
+  document.getElementById('btn-inv').textContent = tr('invBtn');
+  document.getElementById('lbl-hp').textContent = tr('hp');
+  document.getElementById('lbl-st').textContent = tr('st');
+  document.getElementById('lbl-re').textContent = tr('re');
+  document.getElementById('ctrl-hint').innerHTML = tr('controls');
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === curLang));
+}
+
+/* =====================================================================
+   11. KONTROLLER & OLAY DİNLEYİCİLERİ
+   ===================================================================== */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+window.addEventListener('keydown', e => {
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (!state.started) return;
+  if (e.code === 'KeyE' || e.code === 'KeyF') doInteract();
+  else if (e.code === 'KeyJ') performAttack();
+  else if (e.code === 'KeyR') performPulse();
+  else if (e.code === 'Digit1') drinkTonic();
+  else if (e.code === 'Tab' || e.code === 'KeyI') toggleInv();
+  else if (e.code === 'KeyM') toggleMap();
+  else if (e.code === 'Escape') closeModals();
+  else if (e.code === 'Space' && !state.paused && state.rollTimer <= 0 && state.stamina >= 22) {
+    state.stamina -= 22; state.rollTimer = 0.34;
+    const mv = getMoveInput();
+    if (mv.lengthSq() > 0.01) state.rollDir.copy(mv).normalize();
+    else state.rollDir.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+    Sound.roll();
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+let rDown = false, rMoved = 0, lastMX = 0, lastMY = 0;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  Sound.init();
+  if (!state.started || state.paused || state.ended) return;
+  if (e.button === 0) performAttack();
+  else if (e.button === 2) { rDown = true; rMoved = 0; lastMX = e.clientX; lastMY = e.clientY; }
+});
+window.addEventListener('mousemove', e => {
+  if (!rDown) return;
+  const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
+  lastMX = e.clientX; lastMY = e.clientY; rMoved += Math.abs(dx) + Math.abs(dy);
+  state.camYaw -= dx * 0.0065;
+  state.camPitch = Math.max(0.18, Math.min(1.08, state.camPitch + dy * 0.0045));
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 2 && rDown) { rDown = false; if (rMoved < 8) performPulse(); }
+});
+canvas.addEventListener('wheel', e => {
+  state.camDist = Math.max(6.2, Math.min(19.0, state.camDist + e.deltaY * 0.006));
+}, { passive: true });
+
+document.getElementById('btn-start').onclick = () => {
+  Sound.init(); Sound.ui();
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  state.started = true;
+};
+document.querySelectorAll('.lang-btn').forEach(b => b.onclick = () => { curLang = b.dataset.lang; applyLanguageUI(); Sound.ui(); });
+document.getElementById('btn-lang-hud').onclick = () => { curLang = curLang === 'tr' ? 'en' : 'tr'; applyLanguageUI(); if (document.getElementById('inv-modal').classList.contains('open')) renderInv(); Sound.ui(); };
+document.getElementById('btn-map').onclick = toggleMap;
+document.getElementById('btn-inv').onclick = () => toggleInv();
+document.getElementById('btn-close-inv').onclick = closeModals;
+document.getElementById('btn-close-map').onclick = closeModals;
+document.getElementById('btn-mute').onclick = () => {
+  Sound.init(); const m = Sound.toggleMute();
+  document.getElementById('btn-mute').textContent = m ? '🔇' : '🔊';
+};
+document.getElementById('btn-restart').onclick = () => location.reload();
+
+function getMoveInput() {
+  let mx = 0, mz = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) mz += 1;
+  if (keys['KeyS'] || keys['ArrowDown']) mz -= 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+  const fwd = new THREE.Vector3(-Math.sin(state.camYaw), 0, -Math.cos(state.camYaw));
+  const rgt = new THREE.Vector3(Math.cos(state.camYaw), 0, -Math.sin(state.camYaw));
+  return fwd.multiplyScalar(mz).add(rgt.multiplyScalar(mx));
+}
+
+function resolveCollision(x, z, r = 0.6) {
+  let nx = x, nz = z;
+  for (const c of colliders) {
+    const dx = nx - c.x, dz = nz - c.z;
+    const dist = Math.hypot(dx, dz), minD = r + c.r;
+    if (dist < minD && dist > 0.001) {
+      nx = c.x + (dx / dist) * minD;
+      nz = c.z + (dz / dist) * minD;
+    }
+  }
+  const rad = Math.hypot(nx, nz);
+  if (rad > CONFIG.WORLD_BOUND) {
+    nx = (nx / rad) * CONFIG.WORLD_BOUND;
+    nz = (nz / rad) * CONFIG.WORLD_BOUND;
+  }
+  // Derin denize düşmeyi engelle (sahil sınırı)
+  if (getTerrainHeight(nx, nz) < -0.95) return null;
+  return { x: nx, z: nz };
+}
+
+/* =====================================================================
+   12. ANA DÖNGÜ (GÜNDÜZ/GECE, HAVA, YAPAY ZEKA, KAMERA, HUD)
+   ===================================================================== */
+const tmpVec = new THREE.Vector3();
+let labelPool = [], hpPool = [];
+
+function updateAtmosphere(dt) {
+  if (state.ended) return;
+  state.dayTime = (state.dayTime + dt / CONFIG.DAY_CYCLE_SECONDS) % 1;
+  const ang = state.dayTime * Math.PI * 2 - Math.PI / 2;
+  const sunH = Math.sin(ang); // -1 gece, +1 öğle
+  const dayMix = Math.max(0, Math.min(1, (sunH + 0.18) / 0.55));
+  const duskMix = Math.max(0, 1 - Math.abs(sunH) * 3.8);
+
+  const sx = Math.cos(ang) * 90, sy = sunH * 90 + 18, sz = 42;
+  sunLight.position.set(player.position.x + sx * 0.55, Math.max(14, sy), player.position.z + sz * 0.55);
+  sunLight.target.position.copy(player.position);
+  sunOrb.position.set(player.position.x + sx * 1.8, Math.max(-40, sy * 1.9), player.position.z + sz * 1.8);
+  moonOrb.position.set(player.position.x - sx * 1.8, Math.max(-40, -sy * 1.9), player.position.z - sz * 1.8);
+
+  const skyNight = new THREE.Color(0x0c1426), skyDay = new THREE.Color(0x88bed8), skyDusk = new THREE.Color(0xd98e62);
+  const skyCol = skyNight.clone().lerp(skyDay, dayMix).lerp(skyDusk, duskMix * 0.58);
+  scene.background.copy(skyCol); scene.fog.color.copy(skyCol);
+
+  sunLight.intensity = 0.25 + dayMix * 1.25;
+  sunLight.color.setHex(duskMix > 0.35 ? 0xffbe7d : (dayMix > 0.3 ? 0xfff3d4 : 0x6f98cf));
+  hemiLight.intensity = 0.28 + dayMix * 0.45;
+  starMat.opacity = Math.max(0, (1 - dayMix) * 0.9);
+
+  // Hava durumu döngüsü
+  state.weatherTimer -= dt;
+  if (state.weatherTimer <= 0) {
+    state.weatherTimer = 35 + Math.random() * 25;
+    state.weather = ['clear', 'mist', 'ash'][Math.floor(Math.random() * 3)];
+  }
+  const targetFog = state.weather === 'mist' ? 0.014 : (state.weather === 'ash' ? 0.011 : 0.0072);
+  scene.fog.density += (targetFog - scene.fog.density) * dt * 0.6;
+  wPartMat.opacity = state.weather === 'ash' ? 0.72 : (state.weather === 'mist' ? 0.25 : 0);
+
+  // Parçacık düşüşü
+  wParts.position.set(player.position.x, player.position.y, player.position.z);
+  if (wPartMat.opacity > 0.05) {
+    const wp = wPartGeo.attributes.position;
+    for (let i = 0; i < pCount; i++) {
+      let py = wp.getY(i) - dt * (state.weather === 'ash' ? 2.4 : 0.8);
+      if (py < -2) py = 26;
+      wp.setY(i, py);
+    }
+    wp.needsUpdate = true;
+  }
+
+  // Köy ışıkları & ateş böcekleri gece parlar
+  const nightGlow = 1 - dayMix;
+  villageLights.forEach(l => l.intensity = 0.8 + nightGlow * 2.1 + Math.sin(state.elapsed * 7 + l.id) * 0.15);
+  fireflies.forEach(f => {
+    f.mesh.visible = nightGlow > 0.25 || getBiome(player.position.x, player.position.z) === 'woods';
+    f.mesh.position.set(f.bx + Math.sin(state.elapsed + f.ph)*1.6, f.by + Math.cos(state.elapsed*1.4 + f.ph)*0.6, f.bz + Math.cos(state.elapsed + f.ph)*1.6);
+  });
+
+  // Gökyüzü kuşları
+  birds.forEach(b => {
+    b.ang += dt * b.spd;
+    b.grp.position.set(Math.cos(b.ang)*b.rad, b.h + Math.sin(b.ang*2)*2, Math.sin(b.ang)*b.rad);
+    b.grp.rotation.y = -b.ang;
+    const flap = Math.sin(state.elapsed * 7 + b.ang * 5) * 0.45;
+    b.w1.rotation.z = flap; b.w2.rotation.z = -flap;
+  });
+
+  // Su & bitki hareketi
+  waterMesh.position.y = -0.35 + Math.sin(state.elapsed * 1.1) * 0.07;
+  swayObjects.forEach(s => { s.obj.rotation.z = Math.sin(state.elapsed * 1.6 + s.phase) * s.amp; });
+
+  // Dikilitaş animasyonları
+  spires.forEach(sp => {
+    sp.crystal.rotation.y += dt * (sp.activated ? 2.2 : 0.7);
+    sp.ring.rotation.z += dt * (sp.activated ? 1.6 : 0.4);
+  });
+}
+
+function updateHUD() {
+  const b = getBiome(player.position.x, player.position.z);
+  document.getElementById('compass-biome').textContent = tr(`biomes.${b}`);
+  const hrs = Math.floor(state.dayTime * 24), mins = Math.floor((state.dayTime * 24 - hrs) * 60);
+  document.getElementById('clock-text').textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')} · ${tr('weather.'+state.weather)}`;
+  document.getElementById('weather-icon').textContent = state.weather === 'ash' ? '🌫️' : (state.weather === 'mist' ? '☁️' : (hrs>=6&&hrs<19?'☀️':'🌙'));
+
+  const litCount = spires.filter(s => s.activated).length;
+  const actMap = { rescue:'act1', talk_mira:'act1', village:'act1', spires:'act2', citadel:'act3', fight_vance:'act3', done_boss:'act3' };
+  document.getElementById('quest-act').textContent = tr(actMap[state.questStage] || 'act1');
+  const qKey = state.questStage === 'spires' ? tr('q_spires', litCount) : tr(`q_${state.questStage === 'done_boss' ? 'citadel' : state.questStage}`);
+  document.getElementById('quest-text').textContent = qKey;
+  document.getElementById('quest-spires').textContent = tr('spiresLabel', litCount, state.logsFound.size);
+
+  document.getElementById('bar-hp').style.width = `${Math.max(0, state.hp / state.maxHp * 100)}%`;
+  document.getElementById('val-hp').textContent = `${Math.ceil(state.hp)}/${state.maxHp}`;
+  document.getElementById('bar-st').style.width = `${Math.max(0, state.stamina / state.maxStamina * 100)}%`;
+  document.getElementById('val-st').textContent = `${Math.ceil(state.stamina)}/${state.maxStamina}`;
+  document.getElementById('bar-re').style.width = `${Math.max(0, state.res / state.maxRes * 100)}%`;
+  document.getElementById('val-re').textContent = `${Math.ceil(state.res)}/${state.maxRes}`;
+  document.getElementById('val-pot').textContent = state.inv.tonic;
+  document.getElementById('val-bld').textContent = state.inv.bladeLv;
+  document.getElementById('val-shr').textContent = state.inv.relic;
+
+  // Pusula çubuğu
+  const strip = document.getElementById('compass-strip');
+  const marks = [];
+  const cs = LANG[curLang].cardinals;
+  [[0,cs[0]],[Math.PI/2,cs[1]],[Math.PI,cs[2]],[-Math.PI/2,cs[3]]].forEach(([ang, lbl]) => marks.push({ ang, lbl, cls: 'cardinal' }));
+  spires.forEach(sp => {
+    const a = Math.atan2(sp.x - player.position.x, -(sp.z - player.position.z));
+    marks.push({ ang: a, lbl: sp.activated ? '✦' : '◆', cls: sp.activated ? 'spire lit' : 'spire' });
+  });
+  const qt = getQuestTarget();
+  marks.push({ ang: Math.atan2(qt.x - player.position.x, -(qt.z - player.position.z)), lbl: '★', cls: 'quest' });
+
+  let html = '';
+  const lookAng = -state.camYaw;
+  marks.forEach(m => {
+    let diff = m.ang - lookAng;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) < 1.35) {
+      const pct = 50 + (diff / 1.35) * 48;
+      html += `<span class="cmp-mark ${m.cls}" style="left:${pct}%">${m.lbl}</span>`;
+    }
+  });
+  strip.innerHTML = html;
+
+  // Etkileşim istemi
+  const pr = document.getElementById('prompt-box');
+  if (state.nearestInteract && !state.paused) {
+    pr.textContent = state.nearestInteract.labelFn();
+    pr.style.display = 'block';
+  } else pr.style.display = 'none';
+}
+
+function toScreen(pos) {
+  tmpVec.copy(pos).project(camera);
+  if (tmpVec.z > 1) return null;
+  return { x: (tmpVec.x * 0.5 + 0.5) * window.innerWidth, y: (-tmpVec.y * 0.5 + 0.5) * window.innerHeight };
+}
+
+function updateLabels(dt) {
+  const wrap = document.getElementById('world-labels');
+  // NPC İsimleri
+  let li = 0;
+  npcs.forEach(n => {
+    if (!n.rig.grp.visible) return;
+    const dist = Math.hypot(n.x - player.position.x, n.z - player.position.z);
+    if (dist > 34) return;
+    const sc = toScreen(new THREE.Vector3(n.x, n.y + 2.85, n.z));
+    if (!sc) return;
+    let el = labelPool[li];
+    if (!el) { el = document.createElement('div'); el.className = 'w-label npc'; wrap.appendChild(el); labelPool[li] = el; }
+    el.style.display = 'block'; el.style.left = sc.x + 'px'; el.style.top = sc.y + 'px';
+    el.textContent = tr(`npcs.${n.id}.name`); li++;
+  });
+  for (let i = li; i < labelPool.length; i++) labelPool[i].style.display = 'none';
+
+  // Düşman Can Çubukları
+  let hi = 0;
+  enemies.forEach(e => {
+    if (!e.alive) return;
+    const dist = Math.hypot(e.x - player.position.x, e.z - player.position.z);
+    if (dist > 28) return;
+    if (e.hp === e.maxHp && e.type !== 'vance' && dist > 14) return;
+    const sc = toScreen(new THREE.Vector3(e.x, e.y + (e.type==='heavy'?3.4:2.8), e.z));
+    if (!sc) return;
+    let el = hpPool[hi];
+    if (!el) {
+      el = document.createElement('div'); el.className = 'w-hp-wrap';
+      el.innerHTML = `<div class="w-hp-name"></div><div class="w-hp-bar"><div class="w-hp-fill"></div></div>`;
+      wrap.appendChild(el); hpPool[hi] = el;
+    }
+    el.style.display = 'flex'; el.style.left = sc.x + 'px'; el.style.top = sc.y + 'px';
+    el.querySelector('.w-hp-name').textContent = tr(`enemies.${e.type}`);
+    el.querySelector('.w-hp-fill').style.width = `${Math.max(0, e.hp / e.maxHp * 100)}%`;
+    hi++;
+  });
+  for (let i = hi; i < hpPool.length; i++) hpPool[i].style.display = 'none';
+
+  // Hasar Sayıları
+  dmgPopups = dmgPopups.filter(d => {
+    d.life -= dt; d.pos.y += dt * 1.4;
+    const sc = toScreen(d.pos);
+    if (d.life <= 0 || !sc) { d.el.remove(); return false; }
+    d.el.style.left = sc.x + 'px'; d.el.style.top = sc.y + 'px';
+    d.el.style.opacity = String(d.life / d.maxLife);
+    return true;
+  });
+}
+
+let lastT = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  if (!state.started) {
+    // Başlık ekranında canlı 3D köy/fener dönüşü
+    const t = now * 0.00018;
+    camera.position.set(Math.sin(t) * 34, 15, 10 + Math.cos(t) * 34);
+    camera.lookAt(0, 3, 2);
+    state.elapsed += dt; updateAtmosphere(dt);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (state.hitStop > 0) { state.hitStop -= dt; renderer.render(scene, camera); return; }
+  state.elapsed += dt;
+
+  if (!state.paused && !state.ended) {
+    // Q / C ile klavyeden kamera döndürme
+    if (keys['KeyQ']) state.camYaw += dt * 2.1;
+    if (keys['KeyC']) state.camYaw -= dt * 2.1;
+
+    // Yenilenme
+    state.res = Math.min(state.maxRes, state.res + dt * 7.5);
+    const sprinting = (keys['ShiftLeft'] || keys['ShiftRight']) && state.stamina > 2;
+
+    // Hareket & Yuvarlanma
+    let moveVec = new THREE.Vector3();
+    if (state.rollTimer > 0) {
+      state.rollTimer -= dt;
+      moveVec.copy(state.rollDir).multiplyScalar(CONFIG.ROLL_SPEED * dt);
+      player.rotation.x = Math.sin((state.rollTimer / 0.34) * Math.PI) * 0.65;
+    } else {
+      player.rotation.x = 0;
+      const inp = getMoveInput();
+      if (inp.lengthSq() > 0.01) {
+        inp.normalize();
+        const spd = CONFIG.PLAYER_SPEED * (sprinting ? CONFIG.SPRINT_MULTIPLIER : 1);
+        moveVec.copy(inp).multiplyScalar(spd * dt);
+        if (sprinting) state.stamina = Math.max(0, state.stamina - dt * 24);
+        else state.stamina = Math.min(state.maxStamina, state.stamina + dt * 16);
+        const targetYaw = Math.atan2(inp.x, inp.z);
+        let diff = targetYaw - state.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        state.yaw += diff * Math.min(1, dt * 12);
+        // Adım sesi & animasyon
+        state.stepDist += spd * dt;
+        const swing = Math.sin(state.elapsed * (sprinting ? 16 : 11)) * 0.55;
+        playerRig.legL.rotation.x = swing; playerRig.legR.rotation.x = -swing;
+        playerRig.armL.rotation.x = -swing * 0.7;
+        if (state.stepDist > (sprinting ? 3.1 : 2.6)) {
+          state.stepDist = 0; Sound.step(getSurfaceType(player.position.x, player.position.z));
+        }
+      } else {
+        state.stamina = Math.min(state.maxStamina, state.stamina + dt * 24);
+        playerRig.legL.rotation.x *= 0.8; playerRig.legR.rotation.x *= 0.8; playerRig.armL.rotation.x *= 0.8;
+      }
+    }
+
+    const resPos = resolveCollision(player.position.x + moveVec.x, player.position.z + moveVec.z, 0.55);
+    if (resPos) { player.position.x = resPos.x; player.position.z = resPos.z; }
+    player.position.y = getTerrainHeight(player.position.x, player.position.z);
+    player.rotation.y = state.yaw;
+
+    // Saldırı animasyonu
+    if (state.atkCD > 0) state.atkCD -= dt;
+    if (state.atkTimer > 0) {
+      state.atkTimer -= dt;
+      playerRig.armR.rotation.x = -1.7 + (0.24 - state.atkTimer) * 9;
+      swingArc.material.opacity = Math.max(0, state.atkTimer / 0.24) * 0.85;
+    } else {
+      playerRig.armR.rotation.x *= 0.8;
+      swingArc.material.opacity = 0;
+    }
+
+    // Rezonans Dalgası
+    if (state.pulseTimer > 0) {
+      state.pulseTimer -= dt;
+      const p = 1 - state.pulseTimer / 0.65;
+      pulseRing.scale.setScalar(1 + p * 11.5);
+      pulseRing.material.opacity = (1 - p) * 0.9;
+      if (state.pulseTimer <= 0) pulseRing.visible = false;
+    }
+    if (state.revealTimer > 0) state.revealTimer -= dt;
+
+    // En yakın etkileşim bul
+    state.nearestInteract = null;
+    let bestD = Infinity;
+    for (const it of interactables) {
+      if (it.disabled) continue;
+      if (it.type === 'pylon' && it.data.lit) continue;
+      if (it.type === 'log' && it.data.read) continue;
+      if ((it.type === 'loot' || it.type === 'chest') && it.data.taken) continue;
+      if (it.beacon) {
+        it.beacon.material.opacity = state.revealTimer > 0 ? Math.min(0.45, state.revealTimer * 0.12) : 0;
+      }
+      if (it.type === 'loot' && it.mesh) it.mesh.rotation.y += dt * 1.4;
+      const d = Math.hypot(it.x - player.position.x, it.z - player.position.z);
+      if (d < it.radius && d < bestD) { bestD = d; state.nearestInteract = it; }
+    }
+
+    // Düşman Yapay Zekası
+    const isNight = Math.sin(state.dayTime * Math.PI * 2 - Math.PI / 2) < -0.15;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      e.y = getTerrainHeight(e.x, e.z);
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.stun > 0) { e.stun -= dt; e.rig.grp.rotation.z = Math.sin(state.elapsed * 30) * 0.12; e.rig.grp.position.set(e.x, e.y, e.z); continue; }
+      e.rig.grp.rotation.z = 0;
+
+      const dx = player.position.x - e.x, dz = player.position.z - e.z;
+      const dist = Math.hypot(dx, dz);
+      const aggroRange = e.type === 'vance' ? 35 : (isNight ? 20 : 14);
+      if (e.atkCD > 0) e.atkCD -= dt;
+
+      if (dist < aggroRange) {
+        e.rig.grp.rotation.y = Math.atan2(dx, dz);
+        if (dist > 2.15) {
+          const sp = e.speed * (isNight ? 1.15 : 1) * dt;
+          const nx = e.x + (dx / dist) * sp, nz = e.z + (dz / dist) * sp;
+          const ok = resolveCollision(nx, nz, 0.55);
+          if (ok) { e.x = ok.x; e.z = ok.z; }
+          const sw = Math.sin(state.elapsed * 9 + e.bob) * 0.48;
+          e.rig.legL.rotation.x = sw; e.rig.legR.rotation.x = -sw;
+        } else if (e.atkCD <= 0) {
+          e.atkCD = e.type === 'heavy' ? 1.65 : 1.15;
+          e.rig.armR.rotation.x = -1.6;
+          if (state.rollTimer <= 0) {
+            state.hp -= e.dmg; state.shake = 0.28; Sound.hit(true);
+            addDmgPopup(player.position.clone().add(new THREE.Vector3(0, 2.5, 0)), `-${e.dmg}`, '#ff6c6c');
+            if (state.hp <= 0) triggerEnding('dead');
+          }
+        }
+      }
+      e.rig.armR.rotation.x *= 0.88;
+      e.rig.grp.position.set(e.x, e.y, e.z);
+    }
+
+    // Parçacıklar
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.life -= dt;
+      p.vel.y -= 14 * dt; p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+      if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+    }
+
+    Sound.updateAmbient(getBiome(player.position.x, player.position.z), state.weather);
+  }
+
+  // Kamera takip + ekran sarsıntısı
+  const cx = player.position.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
+  const cy = player.position.y + 2.2 + Math.sin(state.camPitch) * state.camDist;
+  const cz = player.position.z + Math.cos(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
+  const minCamY = getTerrainHeight(cx, cz) + 1.5;
+  tmpVec.set(cx, Math.max(cy, minCamY), cz);
+  if (state.shake > 0) {
+    state.shake = Math.max(0, state.shake - dt * 1.4);
+    tmpVec.x += (Math.random() - 0.5) * state.shake;
+    tmpVec.y += (Math.random() - 0.5) * state.shake;
+  }
+  camera.position.lerp(tmpVec, Math.min(1, dt * 8));
+  camera.lookAt(player.position.x, player.position.y + 1.85, player.position.z);
+
+  updateAtmosphere(dt);
+  updateHUD();
+  updateLabels(dt);
+  renderer.render(scene, camera);
+}
+
+applyLanguageUI();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
